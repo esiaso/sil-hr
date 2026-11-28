@@ -458,7 +458,7 @@ export class MedicalService implements OnModuleInit {
       const saved = await m.getRepository(MedicalApplication).save(a);
       const u: { id: string } | undefined = (await m.query(`SELECT id FROM user_account WHERE id = $1`, [access.actorId]))[0];
       const person = await this.person(m, employeeId);
-      const summary = onBehalfOf ? `Medical scheme: ${onBehalfOf} (billing desk) asks, for ${person.name}, to ${summaryBit}` : `Medical scheme: ${person.name} asks to ${summaryBit}`;
+      const summary = onBehalfOf ? `Medical scheme: the billing desk asks to ${summaryBit} (requested by ${onBehalfOf} for ${person.name})` : `Medical scheme: ${person.name} asks to ${summaryBit}`;
       const instance = await this.workflow.submit(m, { requestType: 'medical_application', kind: dto.kind, subjectId: saved.id, subjectEmployeeId: employeeId, requesterUserId: u?.id ?? null, value, summary });
       saved.workflowInstanceId = instance.id;
       await m.getRepository(MedicalApplication).save(saved);
