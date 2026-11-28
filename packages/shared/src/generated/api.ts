@@ -3364,6 +3364,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/medical/pre-authorisations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["Medical_requestPreAuth"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/medical/members/{id}/pre-authorisations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["Medical_preAuths"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/medical/holds": {
         parameters: {
             query?: never;
@@ -23831,6 +23863,7 @@ export interface operations {
                             per_visit_cap: string | null;
                             waiting_days: number;
                             principal_and_spouse_only: boolean;
+                            pre_auth_required: boolean;
                             sort_order: number;
                             /** @enum {string} */
                             status: "active" | "inactive";
@@ -24025,6 +24058,8 @@ export interface operations {
                     waiting_days?: number;
                     /** @default false */
                     principal_and_spouse_only?: boolean;
+                    /** @default true */
+                    pre_auth_required?: boolean;
                     /** @default 100 */
                     sort_order?: number;
                     /**
@@ -24055,6 +24090,7 @@ export interface operations {
                         per_visit_cap: string | null;
                         waiting_days: number;
                         principal_and_spouse_only: boolean;
+                        pre_auth_required: boolean;
                         sort_order: number;
                         /** @enum {string} */
                         status: "active" | "inactive";
@@ -24122,6 +24158,8 @@ export interface operations {
                     waiting_days?: number;
                     /** @default false */
                     principal_and_spouse_only?: boolean;
+                    /** @default true */
+                    pre_auth_required?: boolean;
                     /** @default 100 */
                     sort_order?: number;
                     /**
@@ -24152,6 +24190,7 @@ export interface operations {
                         per_visit_cap: string | null;
                         waiting_days: number;
                         principal_and_spouse_only: boolean;
+                        pre_auth_required: boolean;
                         sort_order: number;
                         /** @enum {string} */
                         status: "active" | "inactive";
@@ -24786,6 +24825,7 @@ export interface operations {
                                 per_visit_cap: string | null;
                                 waiting_until: string | null;
                                 eligible: boolean;
+                                pre_auth_required: boolean;
                             }[];
                             holds: {
                                 /** Format: uuid */
@@ -24799,6 +24839,8 @@ export interface operations {
                                 reference: string | null;
                                 /** Format: date-time */
                                 created_at: string;
+                                pre_auth_id: string | null;
+                                pre_auth_number: string | null;
                             }[];
                             family: {
                                 /** Format: uuid */
@@ -24849,6 +24891,7 @@ export interface operations {
                             status: "pending" | "approved" | "rejected" | "returned" | "cancelled";
                             decision_comment: string | null;
                             workflow_instance_id: string | null;
+                            submitted_by: string | null;
                             /** Format: date-time */
                             created_at: string;
                         }[];
@@ -25000,6 +25043,7 @@ export interface operations {
                         status: "pending" | "approved" | "rejected" | "returned" | "cancelled";
                         decision_comment: string | null;
                         workflow_instance_id: string | null;
+                        submitted_by: string | null;
                         /** Format: date-time */
                         created_at: string;
                     };
@@ -25313,6 +25357,7 @@ export interface operations {
                         status: "pending" | "approved" | "rejected" | "returned" | "cancelled";
                         decision_comment: string | null;
                         workflow_instance_id: string | null;
+                        submitted_by: string | null;
                         /** Format: date-time */
                         created_at: string;
                     }[];
@@ -25477,6 +25522,7 @@ export interface operations {
                             per_visit_cap: string | null;
                             waiting_until: string | null;
                             eligible: boolean;
+                            pre_auth_required: boolean;
                         }[];
                         holds: {
                             /** Format: uuid */
@@ -25490,6 +25536,8 @@ export interface operations {
                             reference: string | null;
                             /** Format: date-time */
                             created_at: string;
+                            pre_auth_id: string | null;
+                            pre_auth_number: string | null;
                         }[];
                         family: {
                             /** Format: uuid */
@@ -25610,6 +25658,7 @@ export interface operations {
                             per_visit_cap: string | null;
                             waiting_until: string | null;
                             eligible: boolean;
+                            pre_auth_required: boolean;
                         }[];
                     };
                 };
@@ -25667,6 +25716,8 @@ export interface operations {
                     external_ref?: string;
                     /** Format: uuid */
                     hold_id?: string;
+                    /** Format: uuid */
+                    pre_auth_id?: string;
                     /** Format: uuid */
                     document_id?: string;
                 };
@@ -25804,6 +25855,185 @@ export interface operations {
                 };
             };
             /** @description Requires: medical_claim:write */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Problem details (RFC 9457) */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": {
+                        type: string;
+                        title: string;
+                        status: number;
+                        detail?: string;
+                        instance?: string;
+                        correlation_id?: string;
+                        code?: string;
+                        errors?: {
+                            path: string;
+                            message: string;
+                        }[];
+                    };
+                };
+            };
+        };
+    };
+    Medical_requestPreAuth: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** Format: uuid */
+                    member_id?: string;
+                    member_number?: string;
+                    category_code: string;
+                    amount: string;
+                    /** Format: date */
+                    planned_date: string;
+                    facility: string;
+                    procedure: string;
+                    /** @default [] */
+                    document_ids?: string[];
+                    reason?: string | null;
+                };
+            };
+        };
+        responses: {
+            /** @description The billing desk asks for a pre-authorisation on a member’s behalf. It goes to the same approval as one the member makes (HR officer, then HR manager); once approved its amount is held and it can be claimed. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        id: string;
+                        number: string;
+                        /** @enum {string} */
+                        kind: "enrol" | "add_dependant" | "remove_dependant" | "top_up" | "pre_auth" | "over_limit_claim";
+                        /** Format: uuid */
+                        scheme_id: string;
+                        scheme_name: string;
+                        /** Format: uuid */
+                        employee_id: string;
+                        employee_name: string;
+                        member_id: string | null;
+                        member_name: string | null;
+                        category_id: string | null;
+                        category_name: string | null;
+                        amount: string | null;
+                        effective_date: string | null;
+                        details: {
+                            [key: string]: unknown;
+                        };
+                        document_ids: string[];
+                        reason: string | null;
+                        /** @enum {string} */
+                        status: "pending" | "approved" | "rejected" | "returned" | "cancelled";
+                        decision_comment: string | null;
+                        workflow_instance_id: string | null;
+                        submitted_by: string | null;
+                        /** Format: date-time */
+                        created_at: string;
+                    };
+                };
+            };
+            /** @description Requires: medical_claim:write */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Problem details (RFC 9457) */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": {
+                        type: string;
+                        title: string;
+                        status: number;
+                        detail?: string;
+                        instance?: string;
+                        correlation_id?: string;
+                        code?: string;
+                        errors?: {
+                            path: string;
+                            message: string;
+                        }[];
+                    };
+                };
+            };
+        };
+    };
+    Medical_preAuths: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Pre-authorisations for the member’s family, newest first, and whether each can still be claimed */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        id: string;
+                        number: string;
+                        /** @enum {string} */
+                        kind: "enrol" | "add_dependant" | "remove_dependant" | "top_up" | "pre_auth" | "over_limit_claim";
+                        /** Format: uuid */
+                        scheme_id: string;
+                        scheme_name: string;
+                        /** Format: uuid */
+                        employee_id: string;
+                        employee_name: string;
+                        member_id: string | null;
+                        member_name: string | null;
+                        category_id: string | null;
+                        category_name: string | null;
+                        amount: string | null;
+                        effective_date: string | null;
+                        details: {
+                            [key: string]: unknown;
+                        };
+                        document_ids: string[];
+                        reason: string | null;
+                        /** @enum {string} */
+                        status: "pending" | "approved" | "rejected" | "returned" | "cancelled";
+                        decision_comment: string | null;
+                        workflow_instance_id: string | null;
+                        submitted_by: string | null;
+                        /** Format: date-time */
+                        created_at: string;
+                        /** @enum {string} */
+                        state: "pending" | "approved" | "claimed" | "released" | "expired" | "rejected" | "returned" | "cancelled";
+                        hold_id: string | null;
+                        valid_until: string | null;
+                    }[];
+                };
+            };
+            /** @description Requires: medical:lookup */
             403: {
                 headers: {
                     [name: string]: unknown;

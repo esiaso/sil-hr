@@ -4,7 +4,7 @@ import Decimal from 'decimal.js';
 import { DataSource, EntityManager, In } from 'typeorm';
 import { z } from 'zod';
 import {
-  adjustLimit, applyMedical, AuditAction, placeHold, postClaim, upsertMedicalCategory, upsertMedicalContributionRate, upsertMedicalLimitRule, upsertMedicalScheme,
+  adjustLimit, applyMedical, AuditAction, placeHold, postClaim, requestPreAuth, upsertMedicalCategory, upsertMedicalContributionRate, upsertMedicalLimitRule, upsertMedicalScheme,
 } from '@sil/hr-shared';
 import { AccessProfile, applyScope, scopeAllows } from '../../common/access';
 import { assertVersion } from '../../common/etag';
@@ -60,7 +60,7 @@ export class MedicalService implements OnModuleInit {
     };
   }
   categoryDto(c: MedicalCategory) {
-    return { id: c.id, scheme_id: c.schemeId, code: c.code, name: c.name, sharing: c.sharing, co_pay_pct: Number(c.coPayPct), per_visit_cap: c.perVisitCap === null ? null : m2(c.perVisitCap), waiting_days: c.waitingDays, principal_and_spouse_only: c.principalAndSpouseOnly, sort_order: c.sortOrder, status: c.status, version: c.version };
+    return { id: c.id, scheme_id: c.schemeId, code: c.code, name: c.name, sharing: c.sharing, co_pay_pct: Number(c.coPayPct), per_visit_cap: c.perVisitCap === null ? null : m2(c.perVisitCap), waiting_days: c.waitingDays, principal_and_spouse_only: c.principalAndSpouseOnly, pre_auth_required: c.preAuthRequired, sort_order: c.sortOrder, status: c.status, version: c.version };
   }
   ruleDto(r: MedicalLimitRule) {
     return { id: r.id, scheme_id: r.schemeId, category_id: r.categoryId, job_grade_id: r.jobGradeId, employment_type: r.employmentType as never, annual_limit: m2(r.annualLimit), dependant_limit: r.dependantLimit === null ? null : m2(r.dependantLimit), effective_from: r.effectiveFrom, effective_to: r.effectiveTo, version: r.version };
@@ -101,7 +101,7 @@ export class MedicalService implements OnModuleInit {
     const c = id ? await repo.findOneBy({ id, schemeId }) : repo.create({ schemeId });
     if (!c) throw notFound('Cover category');
     if (id && version !== undefined) assertVersion(c.version, version);
-    Object.assign(c, { code: dto.code, name: dto.name, sharing: dto.sharing, coPayPct: String(dto.co_pay_pct), perVisitCap: dto.per_visit_cap ?? null, waitingDays: dto.waiting_days, principalAndSpouseOnly: dto.principal_and_spouse_only, sortOrder: dto.sort_order, status: dto.status });
+    Object.assign(c, { code: dto.code, name: dto.name, sharing: dto.sharing, coPayPct: String(dto.co_pay_pct), perVisitCap: dto.per_visit_cap ?? null, waitingDays: dto.waiting_days, principalAndSpouseOnly: dto.principal_and_spouse_only, preAuthRequired: dto.pre_auth_required, sortOrder: dto.sort_order, status: dto.status });
     return this.categoryDto(await repo.save(c));
   }
 
@@ -206,7 +206,7 @@ export class MedicalService implements OnModuleInit {
       const eligible = !!rule && mb.status === 'active' && mb.coverStart <= on && (!mb.coverEnd || mb.coverEnd >= on) && !(c.principalAndSpouseOnly && !['principal', 'spouse'].includes(mb.relationship));
       out.push({
         category_id: c.id, category_code: c.code, category_name: c.name, sharing: c.sharing, pool_member_id: pool.id, scheme_year: sy.year, ...b, co_pay_pct: Number(c.coPayPct),
-        per_visit_cap: c.perVisitCap === null ? null : m2(c.perVisitCap), waiting_until: waitingUntil, eligible,
+        per_visit_cap: c.perVisitCap === null ? null : m2(c.perVisitCap), waiting_until: waitingUntil, eligible, pre_auth_required: c.preAuthRequired,
       });
     }
     return { scheme, person, balances: out };
@@ -214,12 +214,14 @@ export class MedicalService implements OnModuleInit {
 
   private async holdsFor(m: EntityManager, memberIds: string[], on: string) {
     if (!memberIds.length) return [];
-    const rows: { id: string; member_id: string; code: string; amount: string; expires_on: string; external_ref: string | null; created_at: Date }[] = await m.query(
-      `SELECT l.id, l.member_id, c.code, l.amount, to_char(l.expires_on, 'YYYY-MM-DD') AS expires_on, l.external_ref, l.created_at FROM medical_ledger l JOIN medical_category c ON c.id = l.category_id
+    const rows: { id: string; member_id: string; code: string; amount: string; expires_on: string; external_ref: string | null; created_at: Date; pre_auth_id: string | null; pre_auth_number: string | null }[] = await m.query(
+      `SELECT l.id, l.member_id, c.code, l.amount, to_char(l.expires_on, 'YYYY-MM-DD') AS expires_on, l.external_ref, l.created_at, a.id AS pre_auth_id, a.number AS pre_auth_number
+         FROM medical_ledger l JOIN medical_category c ON c.id = l.category_id
+         LEFT JOIN medical_application a ON a.id = l.application_id AND a.kind = 'pre_auth' AND a.status = 'approved'
         WHERE l.member_id = ANY($1::uuid[]) AND l.entry_type = 'hold' AND l.expires_on >= $2 AND NOT EXISTS (SELECT 1 FROM medical_ledger r WHERE r.hold_id = l.id AND r.entry_type = 'hold_release') ORDER BY l.created_at`,
       [memberIds, on],
     );
-    return rows.map((r) => ({ id: r.id, member_id: r.member_id, category_code: r.code, amount: m2(r.amount), expires_on: r.expires_on, reference: r.external_ref, created_at: new Date(r.created_at).toISOString() }));
+    return rows.map((r) => ({ id: r.id, member_id: r.member_id, category_code: r.code, amount: m2(r.amount), expires_on: r.expires_on, reference: r.external_ref, created_at: new Date(r.created_at).toISOString(), pre_auth_id: r.pre_auth_id, pre_auth_number: r.pre_auth_number }));
   }
 
   /** A member's cover card: limits, holds and family. Contains no pay or HR data. */
@@ -309,19 +311,24 @@ export class MedicalService implements OnModuleInit {
 
   // ================================================================== applications
   appDto(a: MedicalApplication & { scheme_name?: string; employee_name?: string; member_name?: string | null; category_name?: string | null }) {
+    const by = a.details?.submitted_on_behalf_by;
     return {
       id: a.id, number: a.number, kind: a.kind, scheme_id: a.schemeId, scheme_name: a.scheme_name ?? '', employee_id: a.employeeId, employee_name: a.employee_name ?? '', member_id: a.memberId, member_name: a.member_name ?? null,
       category_id: a.categoryId, category_name: a.category_name ?? null, amount: a.amount === null ? null : m2(a.amount), effective_date: a.effectiveDate, details: a.details, document_ids: a.documentIds,
-      reason: a.reason, status: a.status, decision_comment: a.decisionComment, workflow_instance_id: a.workflowInstanceId, created_at: a.createdAt.toISOString(),
+      reason: a.reason, status: a.status, decision_comment: a.decisionComment, workflow_instance_id: a.workflowInstanceId, submitted_by: typeof by === 'string' ? by : null, created_at: a.createdAt.toISOString(),
     };
   }
 
-  async applications(q: { employee_id?: string; status?: string }) {
+  async applications(q: { employee_id?: string; status?: string; ids?: string[] }) {
     const qb = this.dataSource.getRepository(MedicalApplication).createQueryBuilder('a')
       .leftJoin(MedicalScheme, 's', 's.id = a.scheme_id').leftJoin(Employee, 'e', 'e.id = a.employee_id').leftJoin(MedicalMember, 'mb', 'mb.id = a.member_id').leftJoin(MedicalCategory, 'c', 'c.id = a.category_id')
       .addSelect(['s.name', 'e.firstName', 'e.lastName', 'mb.name', 'c.name']).orderBy('a.createdAt', 'DESC').take(500);
     if (q.employee_id) qb.andWhere('a.employee_id = :e', { e: q.employee_id });
     if (q.status) qb.andWhere('a.status = :st', { st: q.status });
+    if (q.ids) {
+      if (!q.ids.length) return [];
+      qb.andWhere('a.id IN (:...ids)', { ids: q.ids });
+    }
     const { entities, raw } = await qb.getRawAndEntities();
     return entities.map((a, i) => this.appDto(Object.assign(a, { scheme_name: raw[i].s_name, employee_name: `${raw[i].e_first_name} ${raw[i].e_last_name}`, member_name: raw[i].mb_name, category_name: raw[i].c_name })));
   }
@@ -334,14 +341,62 @@ export class MedicalService implements OnModuleInit {
   /** Staff apply for themselves; everything goes through the approval engine. */
   async apply(access: AccessProfile, dto: Dto<typeof applyMedical>) {
     if (!access.employeeId) throw unprocessable('no_employee', 'Your account is not linked to an employee record');
-    const employeeId = access.employeeId;
+    return this.applyFor(access, access.employeeId, dto, null);
+  }
+
+  /**
+   * The billing desk asks for a pre-authorisation on a member's behalf (staff or dependant).
+   * It is the same application as one the member makes, and goes through the same approval.
+   */
+  async requestPreAuth(access: AccessProfile, dto: Dto<typeof requestPreAuth>) {
+    const m = this.dataSource.manager;
+    const mb = await this.resolveMember(m, dto);
+    await this.assertScopeFor(access, 'medical:lookup', mb.employeeId);
+    if (mb.status !== 'active') throw unprocessable('not_covered', `${mb.name}'s cover has ended`);
+    const cat = await m.getRepository(MedicalCategory).findOneBy({ schemeId: mb.schemeId, code: dto.category_code.toLowerCase() });
+    if (!cat) throw unprocessable('category_not_found', `This scheme has no ${dto.category_code} cover`, [{ path: 'category_code', message: 'Not found' }]);
+    const [me] = await m.query(`SELECT display_name FROM user_account WHERE id = $1`, [access.actorId]);
+    return this.applyFor(access, mb.employeeId, {
+      kind: 'pre_auth', scheme_id: mb.schemeId, member_id: mb.id, category_id: cat.id, amount: dto.amount, planned_date: dto.planned_date, facility: dto.facility, procedure: dto.procedure,
+      document_ids: dto.document_ids, reason: dto.reason ?? null,
+    }, (me?.display_name as string | undefined) ?? 'Billing desk');
+  }
+
+  /** Pre-authorisations for a member's family, newest first, with what became of each. */
+  async preAuths(access: AccessProfile, memberId: string) {
+    const m = this.dataSource.manager;
+    const mb = await this.resolveMember(m, { member_id: memberId });
+    await this.assertScopeFor(access, 'medical:lookup', mb.employeeId);
+    const family = await m.getRepository(MedicalMember).find({ where: [{ id: this.principalOf(mb) }, { principalMemberId: this.principalOf(mb) }] });
+    const today = await this.settings.today(m);
+    const rows: { id: string; hold_id: string | null; expires_on: string | null; release_reason: string | null }[] = await m.query(
+      `SELECT a.id, h.id AS hold_id, to_char(h.expires_on, 'YYYY-MM-DD') AS expires_on,
+              (SELECT r.reason FROM medical_ledger r WHERE r.hold_id = h.id AND r.entry_type = 'hold_release' LIMIT 1) AS release_reason
+         FROM medical_application a LEFT JOIN medical_ledger h ON h.application_id = a.id AND h.entry_type = 'hold'
+        WHERE a.kind = 'pre_auth' AND a.member_id = ANY($1::uuid[]) ORDER BY a.created_at DESC LIMIT 200`,
+      [family.map((f) => f.id)],
+    );
+    const apps = new Map((await this.applications({ ids: rows.map((r) => r.id) })).map((a) => [a.id, a]));
+    return rows.filter((r) => apps.has(r.id)).map((r) => {
+      const a = apps.get(r.id)!;
+      const released = r.release_reason !== null;
+      const state = a.status !== 'approved' ? a.status
+        : released ? (r.release_reason === 'Claimed' ? 'claimed' : /expir/i.test(r.release_reason ?? '') ? 'expired' : 'released')
+        : r.expires_on && r.expires_on < today ? 'expired' : 'approved';
+      return { ...a, state: state as 'approved', hold_id: r.hold_id, valid_until: r.expires_on };
+    });
+  }
+
+  private async applyFor(access: AccessProfile, employeeId: string, dto: Dto<typeof applyMedical>, onBehalfOf: string | null) {
     return this.dataSource.transaction(async (m) => {
       const scheme = await m.getRepository(MedicalScheme).findOneBy({ id: dto.scheme_id, status: 'active' });
       if (!scheme) throw unprocessable('scheme_not_found', 'Unknown or closed scheme', [{ path: 'scheme_id', message: 'Not found' }]);
       const today = await this.settings.today(m);
       const docs = 'document_ids' in dto ? dto.document_ids : [];
       if (docs.length) {
-        const [{ n }] = await m.query(`SELECT count(*)::int AS n FROM document WHERE id = ANY($1::uuid[]) AND owner_type = 'medical_employee' AND owner_id = $2`, [docs, employeeId]);
+        const [{ n }] = onBehalfOf
+          ? await m.query(`SELECT count(*)::int AS n FROM document d JOIN document_version v ON v.id = d.current_version_id WHERE d.id = ANY($1::uuid[]) AND d.owner_type = 'medical_invoice' AND v.uploaded_by = $2`, [docs, access.actorId])
+          : await m.query(`SELECT count(*)::int AS n FROM document WHERE id = ANY($1::uuid[]) AND owner_type = 'medical_employee' AND owner_id = $2`, [docs, employeeId]);
         if (n !== new Set(docs).size) throw unprocessable('document_not_yours', 'Attach documents you uploaded for this application', [{ path: 'document_ids', message: 'Unknown document' }]);
       }
       const principal = await m.getRepository(MedicalMember).findOneBy({ schemeId: scheme.id, employeeId, relationship: 'principal', status: 'active' });
@@ -392,7 +447,7 @@ export class MedicalService implements OnModuleInit {
             const b = (await this.balancesFor(m, mb, dto.planned_date < today ? today : dto.planned_date)).balances.find((x) => x.category_id === cat.id);
             if (!b?.eligible) throw unprocessable('not_eligible', `${mb.name} is not covered for ${cat.name}`);
             a.effectiveDate = dto.planned_date;
-            a.details = { planned_date: dto.planned_date, facility: dto.facility, procedure: dto.procedure, remaining_at_request: b.remaining };
+            a.details = { planned_date: dto.planned_date, facility: dto.facility, procedure: dto.procedure, remaining_at_request: b.remaining, ...(onBehalfOf ? { submitted_on_behalf_by: onBehalfOf } : {}) };
             summaryBit = `pre-authorise KES ${dto.amount} for ${mb.name}, ${cat.name}: ${dto.procedure}`;
           } else {
             summaryBit = `top up ${cat.name} by KES ${dto.amount} for ${mb.name}`;
@@ -403,7 +458,8 @@ export class MedicalService implements OnModuleInit {
       const saved = await m.getRepository(MedicalApplication).save(a);
       const u: { id: string } | undefined = (await m.query(`SELECT id FROM user_account WHERE id = $1`, [access.actorId]))[0];
       const person = await this.person(m, employeeId);
-      const instance = await this.workflow.submit(m, { requestType: 'medical_application', kind: dto.kind, subjectId: saved.id, subjectEmployeeId: employeeId, requesterUserId: u?.id ?? null, value, summary: `Medical scheme: ${person.name} asks to ${summaryBit}` });
+      const summary = onBehalfOf ? `Medical scheme: ${onBehalfOf} (billing desk) asks, for ${person.name}, to ${summaryBit}` : `Medical scheme: ${person.name} asks to ${summaryBit}`;
+      const instance = await this.workflow.submit(m, { requestType: 'medical_application', kind: dto.kind, subjectId: saved.id, subjectEmployeeId: employeeId, requesterUserId: u?.id ?? null, value, summary });
       saved.workflowInstanceId = instance.id;
       await m.getRepository(MedicalApplication).save(saved);
       return this.appDto(saved);
@@ -549,10 +605,27 @@ export class MedicalService implements OnModuleInit {
     if (cat.principalAndSpouseOnly && !['principal', 'spouse'].includes(mb.relationship)) throw unprocessable('not_eligible', `${cat.name} covers the principal and spouse only`);
     if (mb.status !== 'active' && !opts.override) throw unprocessable('not_covered', `${mb.name}'s cover has ended`);
     let hold: MedicalLedger | null = null;
+    if (dto.pre_auth_id) {
+      const pa = await m.getRepository(MedicalApplication).findOneBy({ id: dto.pre_auth_id, kind: 'pre_auth' });
+      if (!pa || pa.memberId !== mb.id) throw unprocessable('pre_auth_not_found', `That pre-authorisation is not for ${mb.name}`, [{ path: 'pre_auth_id', message: 'Not found' }]);
+      if (pa.categoryId !== cat.id) throw unprocessable('pre_auth_category', `Pre-authorisation ${pa.number} is not for ${cat.name}`, [{ path: 'pre_auth_id', message: 'Other cover' }]);
+      if (pa.status !== 'approved') throw unprocessable('pre_auth_not_approved', pa.status === 'pending' ? `Pre-authorisation ${pa.number} is still waiting for approval` : `Pre-authorisation ${pa.number} was not approved (${pa.status})`, [{ path: 'pre_auth_id', message: 'Not approved' }]);
+      const h = await m.getRepository(MedicalLedger).findOneBy({ applicationId: pa.id, entryType: 'hold' });
+      if (!h) throw unprocessable('pre_auth_not_approved', `Pre-authorisation ${pa.number} has no approved amount`);
+      if (dto.hold_id && dto.hold_id !== h.id) throw unprocessable('pre_auth_hold', 'The hold is not this pre-authorisation’s', [{ path: 'hold_id', message: 'Mismatch' }]);
+      dto = { ...dto, hold_id: h.id };
+    }
     if (dto.hold_id) {
       hold = await m.getRepository(MedicalLedger).findOneBy({ id: dto.hold_id, entryType: 'hold', categoryId: cat.id, poolMemberId: pool });
       if (!hold) throw unprocessable('hold_not_found', 'That hold is not on this member’s limit', [{ path: 'hold_id', message: 'Not found' }]);
       if (await m.getRepository(MedicalLedger).existsBy({ holdId: hold.id, entryType: 'hold_release' })) throw conflict('hold_used', 'That hold was already used or released');
+    }
+    // Where the cover needs it, only an approved pre-authorisation can be claimed.
+    if (cat.preAuthRequired && !opts.override) {
+      const pa = hold?.applicationId ? await m.getRepository(MedicalApplication).findOneBy({ id: hold.applicationId, kind: 'pre_auth', status: 'approved' }) : null;
+      if (!hold || !pa) throw unprocessable('pre_auth_required', `${cat.name} claims need an approved pre-authorisation; request one first`, [{ path: 'pre_auth_id', message: 'Required' }]);
+      if (hold.memberId !== mb.id) throw unprocessable('pre_auth_not_found', `That pre-authorisation is not for ${mb.name}`, [{ path: 'pre_auth_id', message: 'Other member' }]);
+      if (hold.expiresOn && hold.expiresOn < dto.occurred_on) throw unprocessable('pre_auth_expired', `Pre-authorisation ${pa.number} was valid until ${hold.expiresOn}`, [{ path: 'pre_auth_id', message: 'Expired' }]);
     }
     const split = claimSplit(dto.invoice_amount, b.co_pay_pct, b.per_visit_cap);
     const available = new Decimal(b.remaining).plus(hold ? hold.amount : 0);
@@ -612,6 +685,7 @@ export class MedicalService implements OnModuleInit {
       await this.assertScopeFor(access, 'medical:lookup', mb.employeeId);
       const cat = await m.getRepository(MedicalCategory).findOneBy({ schemeId: mb.schemeId, code: dto.category_code.toLowerCase() });
       if (!cat) throw unprocessable('category_not_found', `This scheme has no ${dto.category_code} cover`);
+      if (cat.preAuthRequired) throw unprocessable('pre_auth_required', `${cat.name} needs an approved pre-authorisation, not a plain hold; request a pre-authorisation`, [{ path: 'category_code', message: 'Use a pre-authorisation' }]);
       const today = await this.settings.today(m);
       if (dto.expires_on < today) throw unprocessable('bad_expiry', 'The hold would already have expired', [{ path: 'expires_on', message: 'In the past' }]);
       const pool = cat.sharing === 'shared' ? this.principalOf(mb) : mb.id;

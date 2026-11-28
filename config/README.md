@@ -35,3 +35,7 @@ each device names the environment variables holding its username and password
 
 Medical limits are dated: new limits start on `medical.effective_from`, and claims made
 earlier keep the limits in force at the time.
+
+Each cover category takes `pre_auth_required` (default `true`): its claims must settle an
+approved pre-authorisation, requested by the member or by the billing desk on their behalf.
+Set it to `false` for cover that is claimed without one, such as routine outpatient visits.

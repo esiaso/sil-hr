@@ -29,6 +29,7 @@ export class MedicalCategory extends AppBaseEntity {
   @Column({ ...MONEY, nullable: true }) perVisitCap: string | null;
   @Column({ type: 'int', default: 0 }) waitingDays: number;
   @Column({ type: 'boolean', default: false }) principalAndSpouseOnly: boolean;
+  @Column({ type: 'boolean', default: true }) preAuthRequired: boolean;
   @Column({ type: 'int', default: 100 }) sortOrder: number;
   @Column({ type: 'varchar', length: 10, default: 'active' }) status: 'active' | 'inactive';
 }

@@ -80,6 +80,7 @@ export const siteConfig = z.object({
         per_visit_cap: money.nullish(),
         waiting_days: z.number().int().min(0).max(730).optional(),
         principal_and_spouse_only: z.boolean().optional(),
+        pre_auth_required: z.boolean().optional(),
         limits: z.array(z.object({ job_grade: z.string().nullish(), employment_type: z.enum(EMPLOYMENT_TYPES).nullish(), annual_limit: money, dependant_limit: money.nullish() })).default([]),
       })).default([]),
       contribution_rates: z.array(z.object({ job_grade: z.string().nullish(), employment_type: z.enum(EMPLOYMENT_TYPES).nullish(), method: z.enum(['fixed', 'percent_basic']), value: z.number().min(0), per_dependant: money.optional() })).default([]),
@@ -242,7 +243,7 @@ export class SiteConfigService {
           const cat = await this.dataSource.getRepository(MedicalCategory).findOneBy({ schemeId: scheme.id, code: c.code });
           const saved = await this.medical.saveCategory(scheme.id, {
             code: c.code, name: c.name, sharing: c.sharing ?? cat?.sharing ?? 'shared', co_pay_pct: c.co_pay_pct ?? Number(cat?.coPayPct ?? 0), per_visit_cap: c.per_visit_cap !== undefined ? c.per_visit_cap : cat?.perVisitCap ?? null,
-            waiting_days: c.waiting_days ?? cat?.waitingDays ?? 0, principal_and_spouse_only: c.principal_and_spouse_only ?? cat?.principalAndSpouseOnly ?? false, sort_order: cat?.sortOrder ?? 100, status: 'active',
+            waiting_days: c.waiting_days ?? cat?.waitingDays ?? 0, principal_and_spouse_only: c.principal_and_spouse_only ?? cat?.principalAndSpouseOnly ?? false, pre_auth_required: c.pre_auth_required ?? cat?.preAuthRequired ?? true, sort_order: cat?.sortOrder ?? 100, status: 'active',
           }, cat?.id);
           for (const l of c.limits) {
             const gid = grade(l.job_grade);

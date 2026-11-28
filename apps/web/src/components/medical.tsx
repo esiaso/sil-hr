@@ -5,10 +5,10 @@ import { Badge, cx } from '@/components/ui';
 
 export interface Bal {
   category_id: string; category_code: string; category_name: string; sharing: 'shared' | 'per_person'; limit: string; top_ups: string; carried_over: string; used: string; held: string; remaining: string;
-  utilisation_pct: number; co_pay_pct: number; per_visit_cap: string | null; waiting_until: string | null; eligible: boolean;
+  utilisation_pct: number; co_pay_pct: number; per_visit_cap: string | null; waiting_until: string | null; eligible: boolean; pre_auth_required?: boolean;
 }
 export interface Member { id: string; member_number: string; name: string; relationship: string; status: string; cover_start: string; cover_end: string | null; scheme_name: string; staff_number: string }
-export interface Cover extends Member { balances: Bal[]; holds: { id: string; member_id: string; category_code: string; amount: string; expires_on: string; reference: string | null }[]; family: Member[]; department: string | null }
+export interface Cover extends Member { balances: Bal[]; holds: { id: string; member_id: string; category_code: string; amount: string; expires_on: string; reference: string | null; pre_auth_id?: string | null; pre_auth_number?: string | null }[]; family: Member[]; department: string | null }
 
 const k = (x: string) => formatMoney(x, '');
 

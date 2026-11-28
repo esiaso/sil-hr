@@ -51,9 +51,9 @@ describe('medical scheme', () => {
     const s = await api(app).post(`${B}/medical/schemes`).set(bearer(hr)).send({ code: `T${uniq().toUpperCase().replace(/[^A-Z0-9]/g, '')}`.slice(0, 12), name: 'Test scheme', max_dependants: 2, over_limit_action: 'approval', contributions_enabled: true });
     expect(s.status).toBe(201);
     schemeId = s.body.id;
-    const op = (await api(app).post(`${B}/medical/schemes/${schemeId}/categories`).set(bearer(hr)).send({ code: 'outpatient', name: 'Outpatient', sharing: 'shared', co_pay_pct: 10, per_visit_cap: '20000.00' })).body;
-    const dental = (await api(app).post(`${B}/medical/schemes/${schemeId}/categories`).set(bearer(hr)).send({ code: 'dental', name: 'Dental', sharing: 'per_person' })).body;
-    const mat = (await api(app).post(`${B}/medical/schemes/${schemeId}/categories`).set(bearer(hr)).send({ code: 'maternity', name: 'Maternity', principal_and_spouse_only: true, waiting_days: 270 })).body;
+    const op = (await api(app).post(`${B}/medical/schemes/${schemeId}/categories`).set(bearer(hr)).send({ code: 'outpatient', name: 'Outpatient', sharing: 'shared', co_pay_pct: 10, per_visit_cap: '20000.00', pre_auth_required: false })).body;
+    const dental = (await api(app).post(`${B}/medical/schemes/${schemeId}/categories`).set(bearer(hr)).send({ code: 'dental', name: 'Dental', sharing: 'per_person', pre_auth_required: false })).body;
+    const mat = (await api(app).post(`${B}/medical/schemes/${schemeId}/categories`).set(bearer(hr)).send({ code: 'maternity', name: 'Maternity', principal_and_spouse_only: true, waiting_days: 270, pre_auth_required: false })).body;
     expect((await api(app).post(`${B}/medical/schemes/${schemeId}/limit-rules`).set(bearer(hr)).send({ category_id: op.id, annual_limit: '40000.00', effective_from: '2026-01-01' })).status).toBe(201);
     // A higher limit from 1 June closes the first one the day before.
     expect((await api(app).post(`${B}/medical/schemes/${schemeId}/limit-rules`).set(bearer(hr)).send({ category_id: op.id, annual_limit: '50000.00', effective_from: '2026-06-01' })).status).toBe(201);
@@ -163,6 +163,63 @@ describe('medical scheme', () => {
     expect(balanceOf(cover, 'outpatient')).toMatchObject({ remaining: '-800.00', used: '50800.00' });
     const [hundred] = await db(app).query(`SELECT count(*)::int AS n FROM outbox_event WHERE type = 'hr.medical.limit_threshold.v1' AND subject = $1 AND (data->>'threshold')::int = 100`, [principal]);
     expect(hundred.n).toBe(1);
+  });
+
+  it('the billing desk asks for a pre-authorisation for a member; only an approved one can be claimed, once', async () => {
+    const app = await testApp();
+    const hr = await login(app, 'hr.manager');
+    const ip = (await api(app).post(`${B}/medical/schemes/${schemeId}/categories`).set(bearer(hr)).send({ code: 'inpatient', name: 'Inpatient', sharing: 'shared' })).body;
+    expect(ip.pre_auth_required).toBe(true);
+    await api(app).post(`${B}/medical/schemes/${schemeId}/limit-rules`).set(bearer(hr)).send({ category_id: ip.id, annual_limit: '200000.00', effective_from: '2026-01-01' });
+    const today = new Date().toISOString().slice(0, 10);
+    const claim = (body: Record<string, unknown>) => api(app).post(`${B}/medical/claims`).set(bearer(billing.token)).send({ category_code: 'inpatient', occurred_on: today, facility: 'SIL Theatre', invoice_ref: `IP-${uniq()}`, ...body });
+
+    // Without a pre-authorisation: no claim, and no plain hold either.
+    const bare = await claim({ member_id: child, invoice_amount: '1000.00' });
+    expect([bare.status, bare.body.code]).toEqual([422, 'pre_auth_required']);
+    const hold = await api(app).post(`${B}/medical/holds`).set(bearer(billing.token)).send({ member_id: child, category_code: 'inpatient', amount: '1000.00', expires_on: today });
+    expect([hold.status, hold.body.code]).toEqual([422, 'pre_auth_required']);
+
+    // The billing desk requests it for the member's child, with the quote attached.
+    const quote = await api(app).post(`${B}/medical/documents`).set(bearer(billing.token)).attach('file', Buffer.from('%PDF-1.4\n% quote\n'), { filename: 'quote.pdf', contentType: 'application/pdf' });
+    // A member's own document cannot be borrowed by the desk.
+    const theirs = await api(app).post(`${B}/me/medical/documents`).set(bearer(member.token)).attach('file', Buffer.from('%PDF-1.4\n% theirs\n'), { filename: 'x.pdf', contentType: 'application/pdf' });
+    const req = { member_id: child, category_code: 'inpatient', amount: '80000.00', planned_date: today, facility: 'SIL Theatre', procedure: 'Tonsillectomy' };
+    expect((await api(app).post(`${B}/medical/pre-authorisations`).set(bearer(billing.token)).send({ ...req, document_ids: [theirs.body.id] })).status).toBe(422);
+    const pa = await api(app).post(`${B}/medical/pre-authorisations`).set(bearer(billing.token)).send({ ...req, document_ids: [quote.body.id] });
+    expect(pa.status).toBe(201);
+    expect(pa.body).toMatchObject({ kind: 'pre_auth', status: 'pending', member_id: child, employee_id: member.id });
+    expect(pa.body.submitted_by).toBeTruthy();
+    // The member sees it among their applications.
+    expect((await api(app).get(`${B}/me/medical`).set(bearer(member.token))).body.applications.find((a: { id: string }) => a.id === pa.body.id)).toBeTruthy();
+    const list = async () => ((await api(app).get(`${B}/medical/members/${principal}/pre-authorisations`).set(bearer(billing.token))).body as { id: string; state: string; hold_id: string | null }[]).find((x) => x.id === pa.body.id)!;
+    expect((await list()).state).toBe('pending');
+    const early = await claim({ member_id: child, invoice_amount: '75000.00', pre_auth_id: pa.body.id });
+    expect([early.status, early.body.code]).toEqual([422, 'pre_auth_not_approved']);
+
+    await approve(pa.body.id);
+    const approved = await list();
+    expect(approved.state).toBe('approved');
+    const cover = (await api(app).get(`${B}/medical/members/${child}/cover`).set(bearer(billing.token))).body;
+    expect(cover.holds.find((h: { id: string }) => h.id === approved.hold_id)).toMatchObject({ pre_auth_id: pa.body.id, amount: '80000.00' });
+    expect(cover.balances.find((b: { category_code: string }) => b.category_code === 'inpatient')).toMatchObject({ pre_auth_required: true, held: '80000.00' });
+
+    // Only for that member, and only once.
+    const wrong = await claim({ member_id: principal, invoice_amount: '1000.00', pre_auth_id: pa.body.id });
+    expect([wrong.status, wrong.body.code]).toEqual([422, 'pre_auth_not_found']);
+    const ok = await claim({ member_id: child, invoice_amount: '75000.00', pre_auth_id: pa.body.id });
+    expect(ok.status).toBe(201);
+    expect(ok.body).toMatchObject({ status: 'posted', remaining: '125000.00', claim: { amount: '75000.00' } });
+    expect((await claim({ member_id: child, invoice_amount: '100.00', pre_auth_id: pa.body.id })).status).toBe(409);
+    expect((await list()).state).toBe('claimed');
+
+    // Staff can still ask for their own; the same rule applies to theirs.
+    const own = await api(app).post(`${B}/me/medical/applications`).set(bearer(member.token)).send({ kind: 'pre_auth', scheme_id: schemeId, member_id: principal, category_id: ip.id, amount: '10000.00', planned_date: today, facility: 'SIL Theatre', procedure: 'Minor surgery' });
+    expect(own.status).toBe(201);
+    expect(own.body.submitted_by).toBeNull();
+    await approve(own.body.id);
+    const h = (await api(app).get(`${B}/medical/members/${principal}/cover`).set(bearer(billing.token))).body.holds.find((x: { pre_auth_id: string | null }) => x.pre_auth_id === own.body.id);
+    expect((await claim({ member_id: principal, invoice_amount: '9000.00', hold_id: h.id })).body.status).toBe('posted');
   });
 
   it('HMIS: eligibility, idempotent claims and duplicates, by member number with client scopes', async () => {

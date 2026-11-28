@@ -6,7 +6,7 @@ import type { Response } from 'express';
 import { z } from 'zod';
 import {
   adjustLimit, applyMedical, claimResult, eligibility, eligibilityQuery, facilityRow, fundingRow, MEDICAL_REPORTS, medicalApplication, medicalCategory, medicalContributionRate, medicalCover,
-  medicalLedgerEntry, medicalLimitRule, medicalMember, medicalScheme, medicalSchemeDetail, nearLimitRow, placeHold, postClaim, reverseClaim, upsertMedicalCategory, upsertMedicalContributionRate,
+  medicalLedgerEntry, medicalLimitRule, medicalMember, medicalScheme, medicalSchemeDetail, nearLimitRow, placeHold, postClaim, preAuthorisation, requestPreAuth, reverseClaim, upsertMedicalCategory, upsertMedicalContributionRate,
   upsertMedicalLimitRule, upsertMedicalScheme, utilisationRow,
 } from '@sil/hr-shared';
 import { AccessProfile } from '../../common/access';
@@ -231,6 +231,20 @@ export class MedicalController {
   @ZResponse(medicalLedgerEntry, 201, 'A reversal entry; the claim itself never changes')
   reverse(@Access() a: AccessProfile, @Id() id: string, @ZBody(reverseClaim) dto: Q<typeof reverseClaim>) {
     return this.medical.reverse(a, id, dto.reason, src(a));
+  }
+
+  @Post('medical/pre-authorisations')
+  @RequirePermissions('medical_claim:write')
+  @ZResponse(medicalApplication, 201, 'The billing desk asks for a pre-authorisation on a member’s behalf. It goes to the same approval as one the member makes (HR officer, then HR manager); once approved its amount is held and it can be claimed.')
+  requestPreAuth(@Access() a: AccessProfile, @ZBody(requestPreAuth) dto: Q<typeof requestPreAuth>) {
+    return this.medical.requestPreAuth(a, dto);
+  }
+
+  @Get('medical/members/:id/pre-authorisations')
+  @RequirePermissions('medical:lookup')
+  @ZResponse(z.array(preAuthorisation), 200, 'Pre-authorisations for the member’s family, newest first, and whether each can still be claimed')
+  preAuths(@Access() a: AccessProfile, @Id() id: string) {
+    return this.medical.preAuths(a, id);
   }
 
   @Post('medical/holds')
