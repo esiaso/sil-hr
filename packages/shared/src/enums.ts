@@ -49,6 +49,7 @@ export const LoginOutcome = {
   MFA_REQUIRED: 'mfa_required',
   MFA_FAILED: 'mfa_failed',
   IP_BLOCKED: 'ip_blocked',
+  PASSWORD_DISABLED: 'password_disabled',
 } as const;
 export type LoginOutcome = (typeof LoginOutcome)[keyof typeof LoginOutcome];
 

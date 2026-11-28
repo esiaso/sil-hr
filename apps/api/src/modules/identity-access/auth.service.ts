@@ -21,6 +21,13 @@ const MFA_TOKEN_TTL = 300;
 export const REFRESH_REUSE_GRACE_MS = 30_000;
 const ADMIN_ROLE = 'system_admin';
 
+export interface ExternalSessionInfo {
+  issuer: string;
+  subject: string;
+  sid?: string | null;
+  idToken?: string | null;
+}
+
 interface ClientInfo {
   ip: string | null;
   userAgent: string | null;
@@ -90,6 +97,10 @@ export class AuthService {
       return fail(LoginOutcome.BAD_CREDENTIALS, 'Wrong username or password');
     }
     await this.dataSource.query(`UPDATE user_account SET failed_login_count = 0, locked_until = NULL WHERE id = $1`, [user.id]);
+    // Checked after the password, so the answer reveals nothing to someone guessing.
+    if (!(await this.passwordLoginAllowed(user))) {
+      return fail(LoginOutcome.PASSWORD_DISABLED, 'Password sign-in is turned off; use single sign-on', 'password_login_disabled', 403);
+    }
 
     if (user.mfaEnabled) {
       await this.history(user.id, user.username, LoginOutcome.MFA_REQUIRED, 'password', client);
@@ -116,16 +127,65 @@ export class AuthService {
     return this.complete(user, 'mfa', client);
   }
 
-  /** Sign-in finished elsewhere (OIDC): same bookkeeping and tokens as a local login. */
-  completeExternal(user: User, method: string, client: ClientInfo): Promise<LoginResponse> {
-    return this.complete(user, method, client);
+  /**
+   * Sign-in finished elsewhere (OIDC): same bookkeeping and tokens as a local login. The
+   * identity provider's session is remembered with the login, so either side can end both.
+   */
+  completeExternal(user: User, method: string, client: ClientInfo, external?: ExternalSessionInfo): Promise<LoginResponse> {
+    return this.complete(user, method, client, external);
   }
 
-  private async complete(user: User, method: string, client: ClientInfo): Promise<LoginResponse> {
+  private async complete(user: User, method: string, client: ClientInfo, external?: ExternalSessionInfo): Promise<LoginResponse> {
     await this.dataSource.query(`UPDATE user_account SET last_login_at = now() WHERE id = $1`, [user.id]);
     await this.history(user.id, user.username, LoginOutcome.SUCCESS, method, client);
-    const tokens = await this.issue(user.id, crypto.randomUUID(), client);
+    const familyId = crypto.randomUUID();
+    const tokens = await this.issue(user.id, familyId, client);
+    if (external) {
+      await this.dataSource.query(
+        `INSERT INTO external_session (family_id, user_id, issuer, subject, idp_sid, id_token) VALUES ($1, $2, $3, $4, $5, $6)`,
+        [familyId, user.id, external.issuer, external.subject, external.sid ?? null, external.idToken ?? null],
+      );
+    }
     return { ...tokens, mfa_required: false, must_change_password: user.mustChangePassword };
+  }
+
+  /** The identity-provider session a login came from, if it came from one. */
+  async externalSession(familyId: string | undefined): Promise<{ issuer: string; id_token: string | null } | null> {
+    if (!familyId) return null;
+    const [row] = await this.dataSource.query(`SELECT issuer, id_token FROM external_session WHERE family_id = $1`, [familyId]);
+    return row ?? null;
+  }
+
+  /**
+   * Back-channel logout: the identity provider ended a session (by sid), or every session of
+   * a person (by subject). Ends the matching PeopleTrack logins; returns how many.
+   */
+  async revokeExternal(issuer: string, by: { sid?: string; subject?: string }): Promise<number> {
+    if (!by.sid && !by.subject) return 0;
+    const rows: { family_id: string; user_id: string }[] = await this.dataSource.query(
+      by.sid
+        ? `SELECT family_id, user_id FROM external_session WHERE issuer = $1 AND idp_sid = $2`
+        : `SELECT family_id, user_id FROM external_session WHERE issuer = $1 AND subject = $2`,
+      [issuer, by.sid ?? by.subject],
+    );
+    const repo = this.dataSource.getRepository(RefreshToken);
+    let n = 0;
+    for (const r of rows) {
+      const res = await repo.update({ familyId: r.family_id, revokedAt: IsNull() }, { revokedAt: new Date() });
+      if (res.affected) {
+        n++;
+        await writeAudit(this.dataSource.manager, { action: AuditAction.LOGOUT, entityType: 'User', entityId: r.user_id, after: { via: 'identity_provider' }, actor: { type: 'system', id: null, name: 'identity provider' } });
+      }
+    }
+    return n;
+  }
+
+  /** 'admins_only': password sign-in is kept for system administrators (break-glass) when SSO is on. */
+  async passwordLoginAllowed(user: User): Promise<boolean> {
+    if ((await this.settings.get('security.password_login')) !== 'admins_only') return true;
+    const o = loadEnv().oidc;
+    if (!o.issuer || !o.clientId) return true; // never lock everyone out when SSO is not configured
+    return this.dataSource.getRepository(RoleAssignment).exist({ where: { userId: user.id, role: { code: ADMIN_ROLE } }, relations: { role: true } });
   }
 
   private async issue(userId: string, familyId: string, client: ClientInfo, manager: EntityManager = this.dataSource.manager): Promise<TokenResponse & { refresh_token: string }> {

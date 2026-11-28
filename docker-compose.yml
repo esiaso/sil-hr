@@ -42,6 +42,13 @@ x-api-env: &api-env
   OIDC_CLIENT_ID: ${OIDC_CLIENT_ID:-}
   OIDC_CLIENT_SECRET: ${OIDC_CLIENT_SECRET:-}
   OIDC_REDIRECT_URIS: ${OIDC_REDIRECT_URIS:-http://localhost:3320/auth/oidc/callback}
+  OIDC_POST_LOGOUT_REDIRECT_URI: ${OIDC_POST_LOGOUT_REDIRECT_URI:-http://localhost:3320/login}
+  OIDC_LABEL: ${OIDC_LABEL:-Sign in with SynergyOne ID}
+  # Staff sync to Keycloak. Empty client id = off. URL and realm default to OIDC_ISSUER's.
+  KEYCLOAK_URL: ${KEYCLOAK_URL:-}
+  KEYCLOAK_REALM: ${KEYCLOAK_REALM:-}
+  KEYCLOAK_SYNC_CLIENT_ID: ${KEYCLOAK_SYNC_CLIENT_ID:-}
+  KEYCLOAK_SYNC_CLIENT_SECRET: ${KEYCLOAK_SYNC_CLIENT_SECRET:-}
 
 services:
   postgres:

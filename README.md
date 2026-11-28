@@ -101,10 +101,12 @@ The sample hospital has 42 staff across the departments, with practising licence
 ### Single sign-on (optional)
 
 ```bash
-OIDC_ISSUER=http://keycloak:8080/realms/sil-hr OIDC_CLIENT_ID=sil-hr OIDC_CLIENT_SECRET=sil-hr-dev-client-secret docker compose --profile sso up --build
+OIDC_ISSUER=http://keycloak:8080/realms/synergyone OIDC_CLIENT_ID=peopletrack OIDC_CLIENT_SECRET=peopletrack-dev-client-secret \
+KEYCLOAK_SYNC_CLIENT_ID=peopletrack-sync KEYCLOAK_SYNC_CLIENT_SECRET=peopletrack-sync-dev-secret \
+docker compose --profile sso up --build
 ```
 
-The login page then shows **Sign in with your organisation account**, which goes to the development Keycloak at http://localhost:8180 (admin console: admin / admin). Its accounts mirror the sample logins with the same password; the first SSO sign-in links to the PeopleTrack account with the same email.
+The login page then shows **Sign in with SynergyOne ID**, which goes to the development Keycloak at http://localhost:8180 (admin console: admin / admin, realm `synergyone`). Its accounts mirror the sample logins with the same password; the first SSO sign-in links to the PeopleTrack account with the same email. Signing out of PeopleTrack signs you out of SynergyOne ID, and signing out there (or an admin ending the session) signs you out of PeopleTrack. Every 5 minutes PeopleTrack sends joiners, movers and leavers to the realm (**Settings → Identity provider sync** shows the last run). How the whole suite uses it: [docs/SSO.md](docs/SSO.md).
 
 ### Running the tests
 
