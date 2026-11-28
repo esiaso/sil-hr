@@ -65,7 +65,7 @@ export default function MyMedicalPage() {
           <table className="data">
             <thead><tr><th>Number</th><th>What</th><th>For</th><th className="text-right">Amount</th><th>Sent</th><th>Status</th></tr></thead>
             <tbody>{q.data.applications.map((a) => (
-              <tr key={a.id}><td className="font-mono text-xs">{a.number}</td><td>{MEDICAL_APPLICATION_KINDS[a.kind]}</td><td>{a.member_name ?? a.scheme_name}</td><td className="text-right tabular-nums">{a.amount ? formatMoney(a.amount, '') : ''}</td><td>{formatDate(a.created_at.slice(0, 10), settings.date_format)}</td><td><Badge value={a.status} />{a.decision_comment && <div className="muted text-xs">{a.decision_comment}</div>}</td></tr>
+              <tr key={a.id}><td className="font-mono text-xs">{a.number}</td><td>{MEDICAL_APPLICATION_KINDS[a.kind]}{a.submitted_by && <div className="muted text-xs">Requested for you by {a.submitted_by} (billing desk)</div>}</td><td>{a.member_name ?? a.scheme_name}</td><td className="text-right tabular-nums">{a.amount ? formatMoney(a.amount, '') : ''}</td><td>{formatDate(a.created_at.slice(0, 10), settings.date_format)}</td><td><Badge value={a.status} />{a.decision_comment && <div className="muted text-xs">{a.decision_comment}</div>}</td></tr>
             ))}</tbody>
           </table>
         </Card>

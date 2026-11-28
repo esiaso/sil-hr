@@ -133,8 +133,8 @@ const BADGE: Record<string, string> = {
   dead_lettered: 'bg-red-100 text-red-800 dark:bg-red-900/40 dark:text-red-300',
 };
 
-export function Badge({ value }: { value: string }) {
-  return <span className={cx('inline-block rounded-full px-2.5 py-0.5 text-xs font-medium whitespace-nowrap', BADGE[value] ?? BADGE[value.split(' ').pop() ?? ''] ?? 'bg-gray-100 text-gray-700 dark:bg-gray-800 dark:text-gray-300')}>{value.replace(/_/g, ' ')}</span>;
+export function Badge({ value, label }: { value: string; label?: string }) {
+  return <span className={cx('inline-block rounded-full px-2.5 py-0.5 text-xs font-medium whitespace-nowrap', BADGE[value] ?? BADGE[value.split(' ').pop() ?? ''] ?? 'bg-gray-100 text-gray-700 dark:bg-gray-800 dark:text-gray-300')}>{label ?? value.replace(/_/g, ' ')}</span>;
 }
 
 export function ProblemBanner({ error }: { error: unknown }) {

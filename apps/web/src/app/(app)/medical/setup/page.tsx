@@ -65,7 +65,7 @@ function SchemeView({ id, onEdit }: { id: string; onEdit: (d: Detail) => void })
         {!s.categories.length ? <Empty>No categories yet.</Empty> : s.categories.map((c) => (
           <div key={c.id} className="border-t border-[var(--border)] py-3 first:border-t-0">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <div><span className="font-medium">{c.name}</span> <span className="muted text-xs">{c.sharing === 'shared' ? 'shared by the family' : 'each person'}{c.co_pay_pct ? ` · ${c.co_pay_pct}% co-pay` : ''}{c.per_visit_cap ? ` · up to ${formatMoney(c.per_visit_cap, '')} a visit` : ''}{c.waiting_days ? ` · ${c.waiting_days}-day waiting period` : ''}{c.principal_and_spouse_only ? ' · staff and spouse only' : ''}</span> {c.status === 'inactive' && <Badge value="inactive" />}</div>
+              <div><span className="font-medium">{c.name}</span> <span className="muted text-xs">{c.sharing === 'shared' ? 'shared by the family' : 'each person'}{c.co_pay_pct ? ` · ${c.co_pay_pct}% co-pay` : ''}{c.per_visit_cap ? ` · up to ${formatMoney(c.per_visit_cap, '')} a visit` : ''}{c.waiting_days ? ` · ${c.waiting_days}-day waiting period` : ''}{c.principal_and_spouse_only ? ' · staff and spouse only' : ''}{c.pre_auth_required ? ' · claims need an approved pre-authorisation' : ''}</span> {c.status === 'inactive' && <Badge value="inactive" />}</div>
               <Button variant="ghost" onClick={() => setDialog({ kind: 'category', c })}>Edit</Button>
             </div>
             <table className="data mt-2 text-sm"><thead><tr><th>Applies to</th><th className="text-right">Limit a year</th><th className="text-right">Each dependant</th><th>From</th><th>To</th></tr></thead>
@@ -125,7 +125,7 @@ function SchemeDialog({ s, onClose }: { s: Detail | null; onClose: () => void })
 
 function CategoryDialog({ schemeId, c, onClose }: { schemeId: string; c?: Detail['categories'][number]; onClose: () => void }) {
   const done = useSaved(onClose);
-  const [v, setV] = useState({ code: c?.code ?? '', name: c?.name ?? '', sharing: c?.sharing ?? 'shared', co_pay_pct: c?.co_pay_pct ?? 0, per_visit_cap: c?.per_visit_cap ?? '', waiting_days: c?.waiting_days ?? 0, principal_and_spouse_only: c?.principal_and_spouse_only ?? false, sort_order: c?.sort_order ?? 100, status: c?.status ?? 'active' });
+  const [v, setV] = useState({ code: c?.code ?? '', name: c?.name ?? '', sharing: c?.sharing ?? 'shared', co_pay_pct: c?.co_pay_pct ?? 0, per_visit_cap: c?.per_visit_cap ?? '', waiting_days: c?.waiting_days ?? 0, principal_and_spouse_only: c?.principal_and_spouse_only ?? false, pre_auth_required: c?.pre_auth_required ?? true, sort_order: c?.sort_order ?? 100, status: c?.status ?? 'active' });
   const body = () => ({ ...v, per_visit_cap: v.per_visit_cap ? Number(v.per_visit_cap).toFixed(2) : null });
   const save = useMutation({ mutationFn: () => (c ? unwrap(hr.PUT('/api/v1/medical/schemes/{id}/categories/{cid}', { params: { path: { id: schemeId, cid: c.id }, header: { 'If-Match': `"${c.version}"` } as never }, body: body() })) : unwrap(hr.POST('/api/v1/medical/schemes/{id}/categories', { params: { path: { id: schemeId } }, body: body() }))), onSuccess: done });
   const fe = save.error instanceof ApiError ? save.error.fieldErrors : {};
@@ -142,6 +142,7 @@ function CategoryDialog({ schemeId, c, onClose }: { schemeId: string; c?: Detail
       </div>
       <div className="mt-3 flex flex-wrap gap-4 text-sm">
         <label className="flex items-center gap-1"><input type="checkbox" checked={v.principal_and_spouse_only} onChange={(e) => setV({ ...v, principal_and_spouse_only: e.target.checked })} />Staff member and spouse only (e.g. maternity)</label>
+        <label className="flex items-center gap-1"><input type="checkbox" checked={v.pre_auth_required} onChange={(e) => setV({ ...v, pre_auth_required: e.target.checked })} />Claims need an approved pre-authorisation</label>
         <label className="flex items-center gap-1"><input type="checkbox" checked={v.status === 'active'} onChange={(e) => setV({ ...v, status: e.target.checked ? 'active' : 'inactive' })} />In use</label>
       </div>
       <Footer busy={save.isPending} onClose={onClose} onSave={() => save.mutate()} />

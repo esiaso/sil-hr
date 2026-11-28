@@ -50,6 +50,8 @@ export const medicalCategory = z.object({
   per_visit_cap: money.nullable(),
   waiting_days: z.number().int(),
   principal_and_spouse_only: z.boolean(),
+  /** Claims need an approved pre-authorisation (requested by the member or the billing desk). */
+  pre_auth_required: z.boolean(),
   sort_order: z.number().int(),
   status: z.enum(['active', 'inactive']),
   version: z.number().int(),
@@ -62,6 +64,7 @@ export const upsertMedicalCategory = z.object({
   per_visit_cap: money.nullish(),
   waiting_days: z.number().int().min(0).max(730).default(0),
   principal_and_spouse_only: z.boolean().default(false),
+  pre_auth_required: z.boolean().default(true),
   sort_order: z.number().int().min(0).max(1000).default(100),
   status: z.enum(['active', 'inactive']).default('active'),
 });
@@ -140,8 +143,12 @@ export const medicalBalance = z.object({
   /** Claims before this date are inside the waiting period. */
   waiting_until: isoDate.nullable(),
   eligible: z.boolean(),
+  /** Claims in this category must settle an approved pre-authorisation. */
+  pre_auth_required: z.boolean(),
 });
-export const medicalHold = z.object({ id: uuid, member_id: uuid, category_code: z.string(), amount: money, expires_on: isoDate, reference: z.string().nullable(), created_at: isoDateTime });
+export const medicalHold = z.object({ id: uuid, member_id: uuid, category_code: z.string(), amount: money, expires_on: isoDate, reference: z.string().nullable(), created_at: isoDateTime,
+  /** Set when the hold is an approved pre-authorisation (null for a plain hold). */
+  pre_auth_id: uuid.nullable(), pre_auth_number: z.string().nullable() });
 export const medicalMember = z.object({
   id: uuid,
   scheme_id: uuid,
@@ -230,8 +237,31 @@ export const medicalApplication = z.object({
   status: z.enum(['pending', 'approved', 'rejected', 'returned', 'cancelled']),
   decision_comment: z.string().nullable(),
   workflow_instance_id: uuid.nullable(),
+  /** Who submitted it, when not the member of staff (the billing desk on their behalf). */
+  submitted_by: z.string().nullable(),
   created_at: isoDateTime,
 });
+/** A pre-authorisation as the billing desk sees it: the request and what became of it. */
+export const PRE_AUTH_STATES = { pending: 'Waiting for approval', approved: 'Approved, can be claimed', claimed: 'Claimed', released: 'Released', expired: 'Expired', rejected: 'Rejected', returned: 'Returned for changes', cancelled: 'Cancelled' } as const;
+export const preAuthorisation = medicalApplication.extend({
+  state: z.enum(Object.keys(PRE_AUTH_STATES) as [keyof typeof PRE_AUTH_STATES]),
+  hold_id: uuid.nullable(),
+  /** The last day it can be claimed. */
+  valid_until: isoDate.nullable(),
+});
+/** The billing desk asks for a pre-authorisation on a member's behalf; it goes through the same approval. */
+export const requestPreAuth = z.object({
+  member_id: uuid.optional(),
+  member_number: z.string().trim().max(30).optional(),
+  category_code: z.string().trim().max(30),
+  amount: money,
+  planned_date: isoDate,
+  facility: z.string().trim().min(1).max(200),
+  procedure: z.string().trim().min(3).max(300),
+  /** Quotes or referral letters uploaded through POST /medical/documents. */
+  document_ids: z.array(uuid).max(10).default([]),
+  reason: optionalText(1000),
+}).refine((v) => v.member_id || v.member_number, 'Give member_id or member_number');
 
 // ---------------------------------------------------------------- billing and HMIS
 /** Identify the member by id or by member number. */
@@ -250,6 +280,8 @@ export const postClaim = z.object({
   external_ref: z.string().trim().max(200).optional(),
   /** Settles a pre-authorisation or hold, releasing it. */
   hold_id: uuid.optional(),
+  /** The approved pre-authorisation this claim settles; required where the category needs one. */
+  pre_auth_id: uuid.optional(),
   document_id: uuid.optional(),
 }).refine((v) => v.member_id || v.member_number, 'Give member_id or member_number');
 export const claimResult = z.object({
