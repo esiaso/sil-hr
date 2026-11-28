@@ -1,0 +1,278 @@
+{
+  "realm": "synergyone",
+  "enabled": true,
+  "displayName": "SynergyOne ID (development)",
+  "sslRequired": "none",
+  "loginWithEmailAllowed": true,
+  "duplicateEmailsAllowed": false,
+  "resetPasswordAllowed": true,
+  "bruteForceProtected": true,
+  "ssoSessionIdleTimeout": 1800,
+  "ssoSessionMaxLifespan": 28800,
+  "accessTokenLifespan": 300,
+  "clients": [
+    {
+      "clientId": "peopletrack",
+      "name": "SynergyOne PeopleTrack",
+      "enabled": true,
+      "publicClient": false,
+      "secret": "peopletrack-dev-client-secret",
+      "protocol": "openid-connect",
+      "standardFlowEnabled": true,
+      "directAccessGrantsEnabled": false,
+      "frontchannelLogout": false,
+      "redirectUris": [
+        "http://localhost:3320/auth/oidc/callback"
+      ],
+      "webOrigins": [
+        "http://localhost:3320"
+      ],
+      "protocolMappers": [
+        {
+          "name": "employee_number",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-usermodel-attribute-mapper",
+          "consentRequired": false,
+          "config": {
+            "user.attribute": "employee_number",
+            "claim.name": "employee_number",
+            "jsonType.label": "String",
+            "id.token.claim": "true",
+            "access.token.claim": "true",
+            "userinfo.token.claim": "true",
+            "introspection.token.claim": "true",
+            "multivalued": "false"
+          }
+        },
+        {
+          "name": "department_code",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-usermodel-attribute-mapper",
+          "consentRequired": false,
+          "config": {
+            "user.attribute": "department_code",
+            "claim.name": "department_code",
+            "jsonType.label": "String",
+            "id.token.claim": "true",
+            "access.token.claim": "true",
+            "userinfo.token.claim": "true",
+            "introspection.token.claim": "true",
+            "multivalued": "false"
+          }
+        },
+        {
+          "name": "branch_code",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-usermodel-attribute-mapper",
+          "consentRequired": false,
+          "config": {
+            "user.attribute": "branch_code",
+            "claim.name": "branch_code",
+            "jsonType.label": "String",
+            "id.token.claim": "true",
+            "access.token.claim": "true",
+            "userinfo.token.claim": "true",
+            "introspection.token.claim": "true",
+            "multivalued": "false"
+          }
+        }
+      ],
+      "attributes": {
+        "pkce.code.challenge.method": "S256",
+        "post.logout.redirect.uris": "http://localhost:3320/login",
+        "backchannel.logout.url": "http://api:3000/api/v1/auth/oidc/backchannel-logout",
+        "backchannel.logout.session.required": "true",
+        "backchannel.logout.revoke.offline.tokens": "false"
+      }
+    },
+    {
+      "clientId": "peopletrack-sync",
+      "name": "PeopleTrack staff sync",
+      "description": "Service account PeopleTrack uses to create, update and disable staff accounts",
+      "enabled": true,
+      "publicClient": false,
+      "secret": "peopletrack-sync-dev-secret",
+      "protocol": "openid-connect",
+      "standardFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": true
+    }
+  ],
+  "users": [
+    {
+      "username": "service-account-peopletrack-sync",
+      "enabled": true,
+      "serviceAccountClientId": "peopletrack-sync",
+      "clientRoles": {
+        "realm-management": [
+          "manage-users",
+          "view-users",
+          "query-users"
+        ]
+      }
+    },
+    {
+      "username": "admin",
+      "email": "admin@example.org",
+      "emailVerified": true,
+      "enabled": true,
+      "firstName": "admin",
+      "lastName": "Sample",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "Hospital#Dev2026",
+          "temporary": false
+        }
+      ]
+    },
+    {
+      "username": "hr.manager",
+      "email": "hr.manager@example.org",
+      "emailVerified": true,
+      "enabled": true,
+      "firstName": "hr",
+      "lastName": "Sample",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "Hospital#Dev2026",
+          "temporary": false
+        }
+      ]
+    },
+    {
+      "username": "hr.officer",
+      "email": "hr.officer@example.org",
+      "emailVerified": true,
+      "enabled": true,
+      "firstName": "hr",
+      "lastName": "Sample",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "Hospital#Dev2026",
+          "temporary": false
+        }
+      ]
+    },
+    {
+      "username": "payroll",
+      "email": "payroll@example.org",
+      "emailVerified": true,
+      "enabled": true,
+      "firstName": "payroll",
+      "lastName": "Sample",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "Hospital#Dev2026",
+          "temporary": false
+        }
+      ]
+    },
+    {
+      "username": "finance",
+      "email": "finance@example.org",
+      "emailVerified": true,
+      "enabled": true,
+      "firstName": "finance",
+      "lastName": "Sample",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "Hospital#Dev2026",
+          "temporary": false
+        }
+      ]
+    },
+    {
+      "username": "head.nursing",
+      "email": "head.nursing@example.org",
+      "emailVerified": true,
+      "enabled": true,
+      "firstName": "head",
+      "lastName": "Sample",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "Hospital#Dev2026",
+          "temporary": false
+        }
+      ]
+    },
+    {
+      "username": "line.manager",
+      "email": "line.manager@example.org",
+      "emailVerified": true,
+      "enabled": true,
+      "firstName": "line",
+      "lastName": "Sample",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "Hospital#Dev2026",
+          "temporary": false
+        }
+      ]
+    },
+    {
+      "username": "recruiter",
+      "email": "recruiter@example.org",
+      "emailVerified": true,
+      "enabled": true,
+      "firstName": "recruiter",
+      "lastName": "Sample",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "Hospital#Dev2026",
+          "temporary": false
+        }
+      ]
+    },
+    {
+      "username": "employee",
+      "email": "employee@example.org",
+      "emailVerified": true,
+      "enabled": true,
+      "firstName": "employee",
+      "lastName": "Sample",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "Hospital#Dev2026",
+          "temporary": false
+        }
+      ]
+    },
+    {
+      "username": "auditor",
+      "email": "auditor@example.org",
+      "emailVerified": true,
+      "enabled": true,
+      "firstName": "auditor",
+      "lastName": "Sample",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "Hospital#Dev2026",
+          "temporary": false
+        }
+      ]
+    }
+  ],
+  "components": {
+    "org.keycloak.userprofile.UserProfileProvider": [
+      {
+        "providerId": "declarative-user-profile",
+        "subComponents": {},
+        "config": {
+          "kc.user.profile.config": [
+            "{\"unmanagedAttributePolicy\":\"ADMIN_EDIT\",\"attributes\":[{\"name\":\"username\",\"displayName\":\"${username}\",\"validations\":{\"length\":{\"min\":3,\"max\":255},\"username-prohibited-characters\":{},\"up-username-not-idn-homograph\":{}},\"permissions\":{\"view\":[\"admin\",\"user\"],\"edit\":[\"admin\",\"user\"]},\"multivalued\":false},{\"name\":\"email\",\"displayName\":\"${email}\",\"validations\":{\"email\":{},\"length\":{\"max\":255}},\"permissions\":{\"view\":[\"admin\",\"user\"],\"edit\":[\"admin\",\"user\"]},\"multivalued\":false},{\"name\":\"firstName\",\"displayName\":\"${firstName}\",\"validations\":{\"length\":{\"max\":255},\"person-name-prohibited-characters\":{}},\"required\":{\"roles\":[\"user\"]},\"permissions\":{\"view\":[\"admin\",\"user\"],\"edit\":[\"admin\"]},\"multivalued\":false},{\"name\":\"lastName\",\"displayName\":\"${lastName}\",\"validations\":{\"length\":{\"max\":255},\"person-name-prohibited-characters\":{}},\"required\":{\"roles\":[\"user\"]},\"permissions\":{\"view\":[\"admin\",\"user\"],\"edit\":[\"admin\"]},\"multivalued\":false},{\"name\":\"employee_number\",\"displayName\":\"Staff number\",\"group\":\"staff-record\",\"permissions\":{\"view\":[\"admin\",\"user\"],\"edit\":[\"admin\"]},\"multivalued\":false},{\"name\":\"peopletrack_employee_id\",\"displayName\":\"PeopleTrack employee id\",\"group\":\"staff-record\",\"permissions\":{\"view\":[\"admin\",\"user\"],\"edit\":[\"admin\"]},\"multivalued\":false},{\"name\":\"department_code\",\"displayName\":\"Department code\",\"group\":\"staff-record\",\"permissions\":{\"view\":[\"admin\",\"user\"],\"edit\":[\"admin\"]},\"multivalued\":false},{\"name\":\"department\",\"displayName\":\"Department\",\"group\":\"staff-record\",\"permissions\":{\"view\":[\"admin\",\"user\"],\"edit\":[\"admin\"]},\"multivalued\":false},{\"name\":\"branch_code\",\"displayName\":\"Branch code\",\"group\":\"staff-record\",\"permissions\":{\"view\":[\"admin\",\"user\"],\"edit\":[\"admin\"]},\"multivalued\":false},{\"name\":\"position\",\"displayName\":\"Position\",\"group\":\"staff-record\",\"permissions\":{\"view\":[\"admin\",\"user\"],\"edit\":[\"admin\"]},\"multivalued\":false}],\"groups\":[{\"name\":\"user-metadata\",\"displayHeader\":\"User metadata\",\"displayDescription\":\"Attributes, which refer to user metadata\"},{\"name\":\"staff-record\",\"displayHeader\":\"Staff record\",\"displayDescription\":\"Kept up to date by PeopleTrack; change these in PeopleTrack, not here\"}]}"
+          ]
+        }
+      }
+    ]
+  }
+}

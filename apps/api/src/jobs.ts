@@ -18,6 +18,7 @@ import { TrainingService } from './modules/training/training.service';
 import { WorkplaceService } from './modules/workplace/workplace.service';
 import { NotificationsService } from './modules/notifications/notifications.module';
 import { OutboxPublisher, WebhookDeliveryProcessor } from './modules/webhooks/publishing';
+import { IdpSyncService } from './modules/identity-access/idp-sync';
 
 /**
  * Recurring background work. The work itself is database-driven and idempotent (outbox
@@ -43,6 +44,9 @@ export const JOBS: { name: string; everyMs: number; run: (app: INestApplicationC
   { name: 'lifecycle-sweep', everyMs: 3_600_000, run: (app) => app.get(LifecycleService).sweep() },
   { name: 'cpd-sweep', everyMs: 3_600_000, run: (app) => app.get(TrainingService).sweep() },
   { name: 'medical-sweep', everyMs: 3_600_000, run: (app) => app.get(MedicalService).sweep() },
+  // Staff to the suite's identity provider: changes every 5 minutes, everyone once a day.
+  { name: 'idp-sync', everyMs: 300_000, run: (app) => app.get(IdpSyncService).runScheduled(false) },
+  { name: 'idp-sync-full', everyMs: 86_400_000, run: (app) => app.get(IdpSyncService).runScheduled(true) },
 ];
 
 const QUEUE = 'silhr-scheduled';

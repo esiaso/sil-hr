@@ -19,7 +19,10 @@ function LoginForm() {
   const params = useSearchParams();
   const next = params.get('next') ?? '/';
   const ssoError = params.get('sso_error');
-  const sso = useQuery({ queryKey: ['oidc-config'], queryFn: async () => (await fetch('/api/v1/auth/oidc/config')).json() as Promise<{ enabled: boolean; label: string }> });
+  const sso = useQuery({ queryKey: ['oidc-config'], queryFn: async () => (await fetch('/api/v1/auth/oidc/config')).json() as Promise<{ enabled: boolean; label: string; password_login?: 'everyone' | 'admins_only' }> });
+  // With single sign-on as the way in, the password form is only for break-glass administrators.
+  const adminsOnly = !!sso.data?.enabled && sso.data.password_login === 'admins_only';
+  const [showPassword, setShowPassword] = useState(false);
   const settings = usePublicSettings();
   const [mfaToken, setMfaToken] = useState<string | null>(null);
   const [error, setError] = useState<unknown>(null);
@@ -35,14 +38,18 @@ function LoginForm() {
         <p className="muted mb-4 text-xs">{BRAND.tagline}</p>
         <p className="muted mb-5 text-sm">{settings.data?.organisation_name ?? 'Sign in'}</p>
         <ProblemBanner error={error} />
-        {ssoError && <ProblemBanner error={new Error(ssoError === 'no_account' ? 'You signed in at the identity provider, but there is no PeopleTrack account for you. Ask HR.' : 'Single sign-on did not complete. Try again or use your password.')} />}
+        {ssoError && <ProblemBanner error={new Error(ssoError === 'no_account' ? 'You signed in at the identity provider, but there is no PeopleTrack account for you. Ask HR.' : adminsOnly ? 'Single sign-on did not complete. Try again.' : 'Single sign-on did not complete. Try again or use your password.')} />}
         {sso.data?.enabled && !mfaToken && (
           <>
             <a href="/auth/oidc/start" className="bg-brand-500 hover:bg-brand-600 mb-4 block rounded-lg px-3 py-2.5 text-center text-sm font-medium text-white">{sso.data.label}</a>
-            <div className="muted mb-4 text-center text-xs">or with a PeopleTrack password</div>
+            {adminsOnly ? (
+              !showPassword && <button type="button" className="muted w-full text-center text-xs underline" onClick={() => setShowPassword(true)}>Administrator sign-in with a password</button>
+            ) : (
+              <div className="muted mb-4 text-center text-xs">or with a PeopleTrack password</div>
+            )}
           </>
         )}
-        {!mfaToken ? (
+        {adminsOnly && !showPassword && !mfaToken ? null : !mfaToken ? (
           <form
             noValidate
             className="space-y-4"

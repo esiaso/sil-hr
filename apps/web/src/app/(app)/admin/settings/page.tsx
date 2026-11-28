@@ -44,6 +44,7 @@ export default function SettingsPage() {
     <div>
       <PageHeader title="Settings" description="Business configuration lives here, not in code: currency, timezone, date format, working week, leave year, password policy, webhook retries. Changes are audited." />
       {can('setting:manage') && <SiteConfigCard />}
+      {can('user:manage') && <IdpSyncCard />}
       <ProblemBanner error={q.error} />
       {!q.data ? <Loading /> : (
         <div className="surface overflow-x-auto rounded-xl">
@@ -77,6 +78,45 @@ function SiteConfigCard() {
           {'applied' in last && !last.changes.length && <div className="muted mt-1">Nothing changed.</div>}
           {last.warnings.length > 0 && <ul className="mt-1 list-disc pl-5 text-amber-700">{last.warnings.map((w, i) => <li key={i}>{w}</li>)}</ul>}
         </div>
+      )}
+    </div>
+  );
+}
+
+/** Staff pushed to the suite's identity provider (SynergyOne ID); see docs/SSO.md. */
+function IdpSyncCard() {
+  const qc = useQueryClient();
+  const st = useQuery({ queryKey: ['idp-sync'], queryFn: () => unwrap(hr.GET('/api/v1/admin/idp-sync')) });
+  const run = useMutation({
+    mutationFn: (full: boolean) => unwrap(hr.POST('/api/v1/admin/idp-sync/run', { body: { full } })),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['idp-sync'] }),
+  });
+  if (st.data && !st.data.enabled) return null;
+  const last = st.data?.last_run;
+  return (
+    <div className="surface mb-4 rounded-xl p-4 text-sm">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <div className="font-semibold">Identity provider sync</div>
+          <div className="muted text-xs">
+            {st.data ? `Staff go to realm ${st.data.realm} every 5 minutes, everyone once a day. ${st.data.accounts.enabled} active, ${st.data.accounts.disabled} disabled${st.data.accounts.failing ? `, ${st.data.accounts.failing} failing` : ''}.` : 'Checking…'}
+          </div>
+        </div>
+        <div className="flex gap-2">
+          <Button variant="secondary" busy={run.isPending && run.variables === true} onClick={() => run.mutate(true)}>Send everyone</Button>
+          <Button busy={run.isPending && run.variables === false} onClick={() => run.mutate(false)}>Sync now</Button>
+        </div>
+      </div>
+      <ProblemBanner error={st.error ?? run.error} />
+      {last && (
+        <div className="muted mt-2 text-xs">
+          Last run {new Date(last.at).toLocaleString('en-GB')}{last.full ? ' (everyone)' : ''}: {last.created} created, {last.updated} updated, {last.disabled} disabled, {last.unchanged} unchanged{last.failed ? `, ${last.failed} failed` : ''}{last.linked ? `, ${last.linked} sign-ins linked` : ''}.
+        </div>
+      )}
+      {!!st.data?.failing.length && (
+        <ul className="mt-2 list-disc pl-5 text-amber-700">
+          {st.data.failing.map((f) => <li key={f.staff_number}>{f.staff_number} {f.name}: {f.error}</li>)}
+        </ul>
       )}
     </div>
   );

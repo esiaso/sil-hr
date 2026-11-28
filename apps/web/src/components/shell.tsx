@@ -173,7 +173,7 @@ function UserMenu({ name }: { name: string }) {
           <div className="border-b border-[var(--border)] px-4 py-2"><div className="truncate font-medium">{name}</div></div>
           <Link role="menuitem" href="/me" onClick={() => setOpen(false)} className="flex items-center gap-2 px-4 py-2 hover:bg-[var(--hover)]"><UserRound size={16} />My profile</Link>
           <Link role="menuitem" href="/account" onClick={() => setOpen(false)} className="flex items-center gap-2 px-4 py-2 hover:bg-[var(--hover)]"><Settings size={16} />Account and security</Link>
-          <button role="menuitem" type="button" className="flex w-full items-center gap-2 px-4 py-2 text-left hover:bg-[var(--hover)]" onClick={async () => { await authPost('/auth/logout'); window.location.href = '/login'; }}><LogOut size={16} />Sign out</button>
+          <button role="menuitem" type="button" className="flex w-full items-center gap-2 px-4 py-2 text-left hover:bg-[var(--hover)]" onClick={async () => { const r = await authPost<{ redirect?: string }>('/auth/logout').catch(() => undefined); window.location.href = r?.redirect ?? '/login'; }}><LogOut size={16} />Sign out</button>
         </div>
       )}
     </div>

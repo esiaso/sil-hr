@@ -1,4 +1,4 @@
-import { Controller, Get, HttpCode, Injectable, Post } from '@nestjs/common';
+import { Controller, Get, HttpCode, Injectable, Post, Req } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
 import { InjectDataSource } from '@nestjs/typeorm';
 import { createHash, randomBytes } from 'node:crypto';
@@ -8,11 +8,13 @@ import { DataSource } from 'typeorm';
 import { z } from 'zod';
 import { LoginOutcome, loginResponse } from '@sil/hr-shared';
 import { loadEnv } from '../../config/env';
-import { Public } from '../../common/decorators';
+import { AllowPendingPassword, Public, UsersOnly } from '../../common/decorators';
 import { ProblemException, unauthorised } from '../../common/problem';
 import { InjectRedis } from '../../common/redis';
 import { ZBody, ZResponse } from '../../common/zod';
 import { writeAudit } from '../audit/audit.subscriber';
+import { SettingsService } from '../settings/settings.module';
+import type { AuthedRequest } from './auth.guard';
 import { AuthService, clientInfo } from './auth.service';
 import { LoginHistory, User } from './identity.entities';
 
@@ -97,7 +99,7 @@ export class OidcService {
     if (!res.ok) throw unauthorised('The identity provider refused the sign-in', 'oidc_token');
     const tokens = (await res.json()) as { id_token?: string };
     if (!tokens.id_token) throw unauthorised('No identity token returned', 'oidc_token');
-    let claims: { sub: string; email?: string; email_verified?: boolean; nonce?: string; preferred_username?: string };
+    let claims: { sub: string; sid?: string; email?: string; email_verified?: boolean; nonce?: string; preferred_username?: string };
     try {
       claims = (await jwtVerify(tokens.id_token, this.jwks!, { issuer: d.issuer, audience: o.clientId! })).payload as typeof claims;
     } catch {
@@ -121,20 +123,86 @@ export class OidcService {
       throw new ProblemException(403, 'no_account', 'You signed in at the identity provider, but there is no PeopleTrack account for you. Ask HR.');
     }
     if (user.status !== 'active') throw new ProblemException(403, 'account_disabled', 'This account is disabled');
-    return this.auth.completeExternal(user, 'oidc', clientInfo());
+    return this.auth.completeExternal(user, 'oidc', clientInfo(), { issuer: d.issuer, subject: claims.sub, sid: claims.sid ?? null, idToken: tokens.id_token });
+  }
+
+  /**
+   * OpenID Connect Back-Channel Logout 1.0: the identity provider posts a signed logout token
+   * when a person signs out there (or an admin ends their sessions). The matching PeopleTrack
+   * logins end at once: their refresh tokens are revoked, and access tokens carrying that
+   * session stop working on the next request.
+   */
+  async backchannelLogout(logoutToken: string): Promise<number> {
+    if (!this.enabled) throw new ProblemException(404, 'oidc_disabled', 'Single sign-on is not configured');
+    const d = await this.meta();
+    let claims: { sub?: string; sid?: string; jti?: string; nonce?: unknown; events?: Record<string, unknown> };
+    try {
+      claims = (await jwtVerify(logoutToken, this.jwks!, { issuer: d.issuer, audience: loadEnv().oidc.clientId!, maxTokenAge: '10m' })).payload as typeof claims;
+    } catch {
+      throw new ProblemException(400, 'invalid_logout_token', 'The logout token is not valid');
+    }
+    if (!claims.events || !(BACKCHANNEL_EVENT in claims.events) || claims.nonce !== undefined || (!claims.sid && !claims.sub) || !claims.jti) {
+      throw new ProblemException(400, 'invalid_logout_token', 'The logout token is not valid');
+    }
+    // Each logout token is used once.
+    if ((await this.redis.set(`silhr:oidc:logout:${claims.jti}`, '1', 'EX', 900, 'NX')) !== 'OK') {
+      throw new ProblemException(400, 'invalid_logout_token', 'That logout token was already used');
+    }
+    return this.auth.revokeExternal(d.issuer, claims.sid ? { sid: claims.sid } : { subject: claims.sub });
+  }
+
+  /**
+   * Where to send the browser after signing out here, so the identity provider ends its own
+   * session too (RP-initiated logout). Null when this login did not come from it.
+   */
+  async endSessionUrl(familyId: string | undefined): Promise<string | null> {
+    if (!this.enabled) return null;
+    const session = await this.auth.externalSession(familyId);
+    if (!session) return null;
+    const d = await this.meta().catch(() => null);
+    if (!d?.end_session_endpoint || d.issuer !== session.issuer) return null;
+    const o = loadEnv().oidc;
+    const url = new URL(d.end_session_endpoint);
+    url.search = new URLSearchParams({
+      client_id: o.clientId!,
+      post_logout_redirect_uri: o.postLogoutRedirectUri,
+      ...(session.id_token ? { id_token_hint: session.id_token } : {}),
+    }).toString();
+    return url.toString();
   }
 }
+
+const BACKCHANNEL_EVENT = 'http://schemas.openid.net/event/backchannel-logout';
 
 @ApiTags('Auth')
 @Controller('auth/oidc')
 export class OidcController {
-  constructor(private readonly oidc: OidcService) {}
+  constructor(
+    private readonly oidc: OidcService,
+    private readonly settings: SettingsService,
+  ) {}
 
   @Get('config')
   @Public()
-  @ZResponse(z.object({ enabled: z.boolean(), label: z.string() }))
-  config() {
-    return { enabled: this.oidc.enabled, label: loadEnv().oidc.label };
+  @ZResponse(z.object({ enabled: z.boolean(), label: z.string(), password_login: z.enum(['everyone', 'admins_only']) }))
+  async config() {
+    return { enabled: this.oidc.enabled, label: loadEnv().oidc.label, password_login: this.oidc.enabled ? await this.settings.get('security.password_login') : 'everyone' };
+  }
+
+  @Post('backchannel-logout')
+  @Public()
+  @HttpCode(200)
+  @ZResponse(z.object({ ended: z.number().int() }))
+  async backchannelLogout(@ZBody(z.object({ logout_token: z.string().min(20).max(8000) })) dto: { logout_token: string }) {
+    return { ended: await this.oidc.backchannelLogout(dto.logout_token) };
+  }
+
+  @Get('end-session')
+  @UsersOnly()
+  @AllowPendingPassword()
+  @ZResponse(z.object({ url: z.string().nullable() }))
+  async endSession(@Req() req: AuthedRequest) {
+    return { url: await this.oidc.endSessionUrl(req.tokenSid) };
   }
 
   @Post('start')

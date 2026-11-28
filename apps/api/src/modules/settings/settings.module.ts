@@ -59,6 +59,7 @@ export const SETTINGS = {
   'security.lockout_threshold': def({ schema: z.number().int().min(3).max(50), default: 5, type: 'number', description: 'Failed logins before the account locks' }),
   'security.lockout_minutes': def({ schema: z.number().int().min(1).max(1440), default: 15, type: 'number', description: 'How long a locked account stays locked' }),
   'security.mfa_issuer': def({ schema: z.string().min(1).max(60), default: 'PeopleTrack', type: 'string', description: 'Name shown in authenticator apps' }),
+  'security.password_login': def({ schema: z.enum(['everyone', 'admins_only']), default: 'everyone', type: 'string', description: 'Who may sign in with a password: everyone, or only system administrators (break-glass) once single sign-on is configured. Others use "Sign in with SynergyOne ID"' }),
   'security.ip_allow_list_enabled': def({ schema: z.boolean(), default: false, type: 'boolean', description: 'Enforce the IP allow-list at login' }),
   'webhooks.max_attempts': def({ schema: z.number().int().min(1).max(20), default: 8, type: 'number', description: 'Delivery attempts before a webhook delivery is dead-lettered' }),
   'webhooks.pause_after_dead_letters': def({ schema: z.number().int().min(1).max(100), default: 5, type: 'number', description: 'Consecutive dead-lettered deliveries before a subscription is paused' }),

@@ -55,7 +55,18 @@ export interface Env {
   logLevel: string;
   metricsToken: string | null;
   /** OpenID Connect single sign-on; disabled unless issuer and client id are set. */
-  oidc: { issuer: string | null; clientId: string | null; clientSecret: string | null; label: string; redirectUris: string[] };
+  oidc: { issuer: string | null; clientId: string | null; clientSecret: string | null; label: string; redirectUris: string[]; postLogoutRedirectUri: string };
+  /**
+   * Pushes staff to a Keycloak realm (suite single sign-on). Disabled unless a client id and
+   * secret are set; the URL and realm default to the ones in OIDC_ISSUER.
+   */
+  idpSync: { url: string | null; realm: string | null; clientId: string | null; clientSecret: string | null };
+}
+
+/** `https://id.example/realms/synergyone` → base URL and realm name. */
+export function keycloakFromIssuer(issuer: string | null): { url: string | null; realm: string | null } {
+  const m = issuer ? /^(.*)\/realms\/([^/]+)\/?$/.exec(issuer) : null;
+  return m ? { url: m[1], realm: decodeURIComponent(m[2]) } : { url: null, realm: null };
 }
 
 const DEV_JWT = 'a1'.repeat(32);
@@ -134,6 +145,13 @@ export function loadEnv(source: NodeJS.ProcessEnv = process.env, useCache = true
       clientSecret: e.OIDC_CLIENT_SECRET || null,
       label: e.OIDC_LABEL ?? 'Sign in with your organisation account',
       redirectUris: (e.OIDC_REDIRECT_URIS ?? 'http://localhost:3320/auth/oidc/callback').split(',').map((s) => s.trim()).filter(Boolean),
+      postLogoutRedirectUri: e.OIDC_POST_LOGOUT_REDIRECT_URI ?? 'http://localhost:3320/login',
+    },
+    idpSync: {
+      url: (e.KEYCLOAK_URL || keycloakFromIssuer(e.OIDC_ISSUER || null).url)?.replace(/\/$/, '') ?? null,
+      realm: e.KEYCLOAK_REALM || keycloakFromIssuer(e.OIDC_ISSUER || null).realm,
+      clientId: e.KEYCLOAK_SYNC_CLIENT_ID || null,
+      clientSecret: e.KEYCLOAK_SYNC_CLIENT_SECRET || null,
     },
   };
   if (isProduction) {
