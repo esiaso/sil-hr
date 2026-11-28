@@ -157,6 +157,12 @@ describe('password sign-in limited to break-glass administrators', () => {
     // A wrong password still answers as a wrong password: the policy reveals nothing.
     expect((await api(app).post('/api/v1/auth/login').send({ username: 'hr.officer', password: 'Wrong#Password1' })).body.code).toBe('invalid_credentials');
     expect((await api(app).post('/api/v1/auth/login').send({ username: 'admin', password: PASSWORD })).status).toBe(200);
-    expect((await signIn('kc-sub-hro', 'hr.officer@example.org')).status).toBe(200);
+    // A fresh account (other suites may already have linked the sample ones to another subject).
+    const email = `sso.${Math.random().toString(36).slice(2, 8)}@example.org`;
+    const u = await api(app).post('/api/v1/users').set(bearer(admin)).send({ username: email.split('@')[0], display_name: 'SSO Only', email, password: PASSWORD, roles: [{ role_id: (await db(app).query(`SELECT id FROM role WHERE code = 'employee'`))[0].id, scope: 'own' }] });
+    expect(u.status).toBe(201);
+    await db(app).query(`UPDATE user_account SET must_change_password = false WHERE id = $1`, [u.body.id]);
+    expect((await api(app).post('/api/v1/auth/login').send({ username: email, password: PASSWORD })).body.code).toBe('password_login_disabled');
+    expect((await signIn(`kc-sub-${email}`, email)).status).toBe(200);
   });
 });
