@@ -37,6 +37,10 @@ Passwords: the sync creates accounts without a password. Staff set one with **Fo
 
 ## Configuration
 
+Where SynergyOne ID will be hosted is still to confirm. Until `OIDC_ISSUER` points at a real host,
+**Administration → Settings → Hospital details to confirm** shows it as a placeholder (see
+[PLACEHOLDERS.md](PLACEHOLDERS.md)).
+
 | Variable | Example | Purpose |
 | --- | --- | --- |
 | `OIDC_ISSUER` | `https://id.hospital.example/realms/synergyone` | The realm; turns SSO on |

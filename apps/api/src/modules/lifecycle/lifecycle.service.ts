@@ -458,7 +458,7 @@ export class LifecycleService implements OnModuleInit {
     const e = await this.employee(m, ec.employeeId);
     const f = await this.figures(m, ec);
     const [{ n }] = await m.query(`SELECT count(*)::int AS n FROM checklist_task t JOIN checklist c ON c.id = t.checklist_id WHERE c.employee_id = $1 AND c.kind = 'offboarding' AND c.status = 'open' AND t.blocks_exit AND t.status = 'open'`, [ec.employeeId]);
-    const proc = (ec.procurement as unknown as ProcurementClearance | null) ?? { reachable: false, error: this.procurement.configured ? 'Not checked yet' : 'Procurement is not connected. Check assets by hand.', cleared: null, blockers: [], assets: [], outstanding_advances: [], petty_cash_floats: [], checked_at: null };
+    const proc = (ec.procurement as unknown as ProcurementClearance | null) ?? { reachable: false, error: (await this.procurement.configured()) ? 'Not checked yet' : 'Procurement is not connected. Check assets by hand.', cleared: null, blockers: [], assets: [], outstanding_advances: [], petty_cash_floats: [], checked_at: null };
     const editable = ec.finalDuesStatus === 'draft';
     return {
       id: ec.id, employee_id: ec.employeeId, employee_name: e.name, staff_number: e.staff_number, exit_date: ec.exitDate, exit_kind: ec.exitKind, notice_days: ec.noticeDays, notice_served_days: ec.noticeServedDays,

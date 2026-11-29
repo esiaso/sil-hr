@@ -1,7 +1,7 @@
 'use client';
 
 import { zodResolver } from '@hookform/resolvers/zod';
-import { Endorsement, Wordmark } from '@/components/brand';
+import { Endorsement, HospitalLogo, Wordmark } from '@/components/brand';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Suspense, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
@@ -34,9 +34,12 @@ function LoginForm() {
   return (
     <main className="flex min-h-screen flex-col items-center justify-center bg-[var(--canvas)] p-4">
       <div className="surface w-full max-w-sm rounded-2xl p-8 shadow-[0_8px_30px_rgba(16,24,40,0.08)]">
-        <h1 className="mb-1"><Wordmark size="lg" /></h1>
+        <h1 className="mb-1"><Wordmark size="lg" src={settings.data?.product_logo} /></h1>
         <p className="muted mb-4 text-xs">{BRAND.tagline}</p>
-        <p className="muted mb-5 text-sm">{settings.data?.organisation_name ?? 'Sign in'}</p>
+        <div className="mb-5 flex items-center gap-3">
+          <HospitalLogo src={settings.data?.hospital_logo} name={settings.data?.organisation_name ?? ''} height={36} />
+          <p className="muted text-sm">{settings.data?.organisation_name ?? 'Sign in'}</p>
+        </div>
         <ProblemBanner error={error} />
         {ssoError && <ProblemBanner error={new Error(ssoError === 'no_account' ? 'You signed in at the identity provider, but there is no PeopleTrack account for you. Ask HR.' : adminsOnly ? 'Single sign-on did not complete. Try again.' : 'Single sign-on did not complete. Try again or use your password.')} />}
         {sso.data?.enabled && !mfaToken && (

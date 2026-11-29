@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { dirname, extname, isAbsolute, resolve } from 'node:path';
 import { Controller, Get, HttpCode, Injectable, Logger, Module, Post } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
 import { InjectDataSource } from '@nestjs/typeorm';
@@ -22,6 +22,8 @@ import { SettingsService } from '../settings/settings.module';
 import { TrainingModule } from '../training/training.module';
 import { TrainingProgramme } from '../training/training.entities';
 import { TrainingService } from '../training/training.service';
+import { LifecycleModule } from '../lifecycle/lifecycle.module';
+import { PlaceholdersController, PlaceholdersService } from './placeholders';
 
 /**
  * Hospital-specific facts in one file (config/site.json), so they can be filled in as they
@@ -111,6 +113,17 @@ export const siteConfig = z.object({
     enabled: z.boolean().optional(),
     username: z.string().max(100).optional(),
     sender_id: z.string().max(11).optional(),
+  }).nullish(),
+  integrations: z.object({
+    _note: note,
+    /** sil_procurement base URL for exit clearance; the key stays in PROCUREMENT_API_KEY. */
+    procurement_url: z.string().url().or(z.literal('')).nullish(),
+  }).nullish(),
+  branding: z.object({
+    _note: note,
+    /** Image files (PNG or JPEG) next to site.json, or absolute paths. */
+    hospital_logo_file: z.string().min(1).max(300).nullish(),
+    product_logo_file: z.string().min(1).max(300).nullish(),
   }).nullish(),
   devices: z.array(z.object({
     _note: note,
@@ -294,6 +307,25 @@ export class SiteConfigService {
       changes.push(`Mandatory training ${t.code}: ${t.mandatory_for}${t.refresh_months ? `, every ${t.refresh_months} months` : ''}${existing ? ' (updated)' : ' (added)'}`);
     }
 
+    // ------------------------------------------------------------ connections and logos
+    if (cfg.integrations) {
+      await set('integrations.procurement_url', cfg.integrations.procurement_url?.replace(/\/$/, ''), 'Procurement URL');
+      if (cfg.integrations.procurement_url && !process.env.PROCUREMENT_API_KEY) warnings.push('Procurement URL is set but PROCUREMENT_API_KEY is not set in the environment');
+    }
+    if (cfg.branding) {
+      for (const [path, key, label] of [[cfg.branding.hospital_logo_file, 'branding.hospital_logo', 'Hospital logo'], [cfg.branding.product_logo_file, 'branding.product_logo', 'PeopleTrack logo']] as const) {
+        if (!path) continue;
+        const full = isAbsolute(path) ? path : resolve(dirname(file), path);
+        const mime = ({ '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg' } as Record<string, string>)[extname(full).toLowerCase()];
+        if (!mime) { warnings.push(`${label}: ${path} is not a .png or .jpg file`); continue; }
+        if (!existsSync(full)) { warnings.push(`${label}: ${path} not found next to site.json`); continue; }
+        const dataUrl = `data:${mime};base64,${readFileSync(full).toString('base64')}`;
+        if (dataUrl.length > 400_000) { warnings.push(`${label}: ${path} is too large (keep it under 300 KB)`); continue; }
+        const before = await this.settings.get(key);
+        if (before !== dataUrl) { await this.settings.set(key, dataUrl); changes.push(`${label} set from ${path}`); }
+      }
+    }
+
     // ------------------------------------------------------------ SMS and devices
     if (cfg.sms) {
       await set('sms.username', cfg.sms.username, 'SMS username');
@@ -351,9 +383,9 @@ export class SiteConfigController {
 }
 
 @Module({
-  imports: [MedicalModule, TrainingModule, AttendanceModule],
-  providers: [SiteConfigService],
-  controllers: [SiteConfigController],
+  imports: [MedicalModule, TrainingModule, AttendanceModule, LifecycleModule],
+  providers: [SiteConfigService, PlaceholdersService],
+  controllers: [SiteConfigController, PlaceholdersController],
   exports: [SiteConfigService],
 })
 export class SiteConfigModule {}

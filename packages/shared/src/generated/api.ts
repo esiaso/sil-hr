@@ -5780,6 +5780,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/placeholders": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["Placeholders_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/placeholders/{code}/confirm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["Placeholders_confirm"];
+        delete: operations["Placeholders_unconfirm"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/health": {
         parameters: {
             query?: never;
@@ -5944,6 +5976,8 @@ export interface operations {
                         timezone: string;
                         date_format: string;
                         locale: string;
+                        hospital_logo: string | null;
+                        product_logo: string | null;
                         password_policy: {
                             min_length: number;
                             require_upper: boolean;
@@ -5997,7 +6031,7 @@ export interface operations {
                         value: unknown;
                         description: string;
                         /** @enum {string} */
-                        type: "string" | "number" | "boolean" | "json";
+                        type: "string" | "number" | "boolean" | "json" | "image";
                         is_public: boolean;
                         updated_at: string | null;
                     }[];
@@ -6061,7 +6095,7 @@ export interface operations {
                         value: unknown;
                         description: string;
                         /** @enum {string} */
-                        type: "string" | "number" | "boolean" | "json";
+                        type: "string" | "number" | "boolean" | "json" | "image";
                         is_public: boolean;
                         updated_at: string | null;
                     };
@@ -40021,6 +40055,199 @@ export interface operations {
                         changes: string[];
                         warnings: string[];
                     };
+                };
+            };
+            /** @description Requires: setting:manage */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Problem details (RFC 9457) */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": {
+                        type: string;
+                        title: string;
+                        status: number;
+                        detail?: string;
+                        instance?: string;
+                        correlation_id?: string;
+                        code?: string;
+                        errors?: {
+                            path: string;
+                            message: string;
+                        }[];
+                    };
+                };
+            };
+        };
+    };
+    Placeholders_list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Hospital facts and connections that still hold placeholders, and where to change each */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        code: string;
+                        area: string;
+                        title: string;
+                        /** @enum {string} */
+                        status: "placeholder" | "missing" | "set" | "confirmed";
+                        detail: string;
+                        where: {
+                            label: string;
+                            href: string | null;
+                        };
+                        also: string | null;
+                        confirmable: boolean;
+                        confirmed_at: string | null;
+                        confirmed_by: string | null;
+                    }[];
+                };
+            };
+            /** @description Requires: setting:read */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Problem details (RFC 9457) */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": {
+                        type: string;
+                        title: string;
+                        status: number;
+                        detail?: string;
+                        instance?: string;
+                        correlation_id?: string;
+                        code?: string;
+                        errors?: {
+                            path: string;
+                            message: string;
+                        }[];
+                    };
+                };
+            };
+        };
+    };
+    Placeholders_confirm: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                code: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Marks a placeholder that cannot be checked automatically as confirmed */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        code: string;
+                        area: string;
+                        title: string;
+                        /** @enum {string} */
+                        status: "placeholder" | "missing" | "set" | "confirmed";
+                        detail: string;
+                        where: {
+                            label: string;
+                            href: string | null;
+                        };
+                        also: string | null;
+                        confirmable: boolean;
+                        confirmed_at: string | null;
+                        confirmed_by: string | null;
+                    }[];
+                };
+            };
+            /** @description Requires: setting:manage */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Problem details (RFC 9457) */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": {
+                        type: string;
+                        title: string;
+                        status: number;
+                        detail?: string;
+                        instance?: string;
+                        correlation_id?: string;
+                        code?: string;
+                        errors?: {
+                            path: string;
+                            message: string;
+                        }[];
+                    };
+                };
+            };
+        };
+    };
+    Placeholders_unconfirm: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                code: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Takes back a confirmation */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        code: string;
+                        area: string;
+                        title: string;
+                        /** @enum {string} */
+                        status: "placeholder" | "missing" | "set" | "confirmed";
+                        detail: string;
+                        where: {
+                            label: string;
+                            href: string | null;
+                        };
+                        also: string | null;
+                        confirmable: boolean;
+                        confirmed_at: string | null;
+                        confirmed_by: string | null;
+                    }[];
                 };
             };
             /** @description Requires: setting:manage */

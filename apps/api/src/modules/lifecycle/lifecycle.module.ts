@@ -295,6 +295,6 @@ export class LettersController {
   imports: [TypeOrmModule.forFeature(LIFECYCLE_ENTITIES), OrganisationModule, WorkflowModule, LeaveModule, PayrollModule, EmployeesModule],
   providers: [LifecycleService, RelationsService, LettersService, ProcurementClient],
   controllers: [LifecycleController, RelationsController, LettersController],
-  exports: [LifecycleService],
+  exports: [LifecycleService, ProcurementClient],
 })
 export class LifecycleModule {}

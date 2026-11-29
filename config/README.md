@@ -11,7 +11,14 @@ one file instead of in code:
 | `performance` | the appraisal rating bands and the low-rating flag |
 | `mandatory_training` | the mandatory training list: who must do it and how often |
 | `sms` | the Africa's Talking account (username, sender ID, on/off) |
+| `integrations` | the sil_procurement URL for exit clearance (the key stays in `PROCUREMENT_API_KEY`) |
+| `branding` | the hospital logo and the PeopleTrack logo, as image files next to `site.json` |
 | `devices` | clocking terminals and BioTime servers (type, model, firmware, address, how staff are matched, schedule) |
+
+Facts still holding placeholders (pay day, account codes, medical limits, outpatient
+pre-authorisation, procurement, where SynergyOne ID is hosted, logos) are listed under
+**Administration → Settings → Hospital details to confirm**, with where to change each one. See
+[docs/PLACEHOLDERS.md](../docs/PLACEHOLDERS.md).
 
 ## Using it
 

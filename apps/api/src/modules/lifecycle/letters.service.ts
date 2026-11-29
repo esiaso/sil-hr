@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { InjectDataSource } from '@nestjs/typeorm';
-import { brandFooter, brandPdf } from '../../common/pdf';
+import { brandFooter, brandPdf, drawLogo } from '../../common/pdf';
 import { Document as DocxDocument, Packer, Paragraph, TextRun, AlignmentType, HeadingLevel } from 'docx';
 import { DataSource } from 'typeorm';
 import { z } from 'zod';
@@ -87,13 +87,15 @@ export class LettersService {
     return v;
   }
 
-  private pdf(title: string, text: string): Promise<Buffer> {
+  private async pdf(title: string, text: string): Promise<Buffer> {
+    const logo = await this.settings.get('branding.hospital_logo');
     return new Promise((resolve, reject) => {
       const doc = brandPdf({ size: 'A4', margin: 60, info: { Title: title } });
       const chunks: Buffer[] = [];
       doc.on('data', (c: Buffer) => chunks.push(c));
       doc.on('end', () => resolve(Buffer.concat(chunks)));
       doc.on('error', reject);
+      drawLogo(doc, logo);
       for (const para of text.split(/\n\s*\n/)) {
         const t = para.trim();
         if (!t) continue;

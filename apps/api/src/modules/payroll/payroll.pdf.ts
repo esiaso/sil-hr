@@ -1,4 +1,4 @@
-import { brandFooter, brandPdf } from '../../common/pdf';
+import { brandFooter, brandPdf, drawLogo } from '../../common/pdf';
 
 /** Payslip and P9 layouts. Plain, A4, standard fonts: they print well and open anywhere. */
 
@@ -18,6 +18,8 @@ function render(build: (doc: PDFKit.PDFDocument) => void, layout: 'portrait' | '
 
 export interface PayslipPdf {
   organisation: string;
+  /** The hospital logo (data URL), if one has been uploaded. */
+  logo?: string | null;
   number: string | null;
   periodLabel: string;
   payDate: string;
@@ -36,6 +38,7 @@ export function payslipPdf(p: PayslipPdf): Promise<Buffer> {
   return render((doc) => {
     const left = 40;
     const width = doc.page.width - 80;
+    drawLogo(doc, p.logo);
     doc.font('Body-Bold').fontSize(14).text(p.organisation, left, 40);
     doc.font('Body').fontSize(10).fillColor('#444').text(`Payslip for ${p.periodLabel}  ·  paid ${p.payDate}${p.number ? `  ·  ${p.number}` : ''}`);
     if (p.draft) doc.fillColor('#b91c1c').font('Body-Bold').text('DRAFT: not approved');
@@ -91,12 +94,13 @@ export function payslipPdf(p: PayslipPdf): Promise<Buffer> {
 }
 
 export interface P9Row { month: string; basic: number; benefits: number; gross: number; allowable: number; taxable: number; tax: number; personalRelief: number; insuranceRelief: number; paye: number }
-export interface P9Pdf { organisation: string; employerPin: string | null; year: number; employee: { name: string; staffNumber: string; kraPin: string | null }; rows: P9Row[] }
+export interface P9Pdf { organisation: string; logo?: string | null; employerPin: string | null; year: number; employee: { name: string; staffNumber: string; kraPin: string | null }; rows: P9Row[] }
 
 /** Tax deduction card for the year, in the shape of KRA's P9A. */
 export function p9Pdf(p: P9Pdf): Promise<Buffer> {
   return render((doc) => {
     const left = 40;
+    drawLogo(doc, p.logo);
     doc.font('Body-Bold').fontSize(13).text(`P9A Tax Deduction Card, ${p.year}`, left, 40);
     doc.font('Body').fontSize(9).text(`Employer: ${p.organisation}${p.employerPin ? `  ·  PIN ${p.employerPin}` : ''}`);
     doc.text(`Employee: ${p.employee.name}  ·  ${p.employee.staffNumber}  ·  PIN ${p.employee.kraPin ?? '—'}`);
