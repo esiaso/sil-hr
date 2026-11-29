@@ -1,10 +1,11 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { loadEnv } from '../../config/env';
+import { SettingsService } from '../settings/settings.module';
 
 /**
  * sil_procurement's exit clearance (its README, "HR integration: exit clearance"):
  *
- *   GET {PROCUREMENT_API_URL}/api/v1/integration/hr/staff/{employeeNo}/exit-clearance
+ *   GET {integrations.procurement_url or PROCUREMENT_API_URL}/api/v1/integration/hr/staff/{employeeNo}/exit-clearance
  *   x-api-key: <key with the "hr" scope>
  *
  * The staff key is HR's staff number, which procurement stores as the user's employeeNo.
@@ -25,21 +26,30 @@ export interface ProcurementClearance {
 @Injectable()
 export class ProcurementClient {
   private readonly logger = new Logger('Procurement');
+  constructor(private readonly settings: SettingsService) {}
 
-  get configured(): boolean {
+  /** The base URL: the setting (editable under Administration → Settings), else the environment. */
+  async connection(): Promise<{ url: string | null; apiKey: string | null; source: 'setting' | 'environment' | null }> {
     const env = loadEnv();
-    return !!env.procurementUrl && !!env.procurementApiKey;
+    const fromSetting = await this.settings.get('integrations.procurement_url');
+    const url = fromSetting || env.procurementUrl;
+    return { url: url || null, apiKey: env.procurementApiKey, source: fromSetting ? 'setting' : env.procurementUrl ? 'environment' : null };
+  }
+
+  async configured(): Promise<boolean> {
+    const c = await this.connection();
+    return !!c.url && !!c.apiKey;
   }
 
   async exitClearance(staffNumber: string): Promise<ProcurementClearance> {
-    const env = loadEnv();
+    const { url: base, apiKey } = await this.connection();
     const empty = { assets: [], outstanding_advances: [], petty_cash_floats: [], blockers: [] };
-    if (!env.procurementUrl || !env.procurementApiKey) {
-      return { reachable: false, error: 'Procurement is not connected (PROCUREMENT_API_URL / PROCUREMENT_API_KEY). Check assets by hand.', cleared: null, checked_at: null, ...empty };
+    if (!base || !apiKey) {
+      return { reachable: false, error: 'Procurement is not connected (set its URL under Administration → Settings, and PROCUREMENT_API_KEY). Check assets by hand.', cleared: null, checked_at: null, ...empty };
     }
-    const url = `${env.procurementUrl}/api/v1/integration/hr/staff/${encodeURIComponent(staffNumber)}/exit-clearance`;
+    const url = `${base}/api/v1/integration/hr/staff/${encodeURIComponent(staffNumber)}/exit-clearance`;
     try {
-      const res = await fetch(url, { headers: { 'x-api-key': env.procurementApiKey, accept: 'application/json' }, signal: AbortSignal.timeout(10_000) });
+      const res = await fetch(url, { headers: { 'x-api-key': apiKey, accept: 'application/json' }, signal: AbortSignal.timeout(10_000) });
       if (res.status === 404) return { reachable: true, error: 'Procurement has no user with this staff number (employeeNo). Nothing is recorded against them there.', cleared: true, checked_at: new Date().toISOString(), ...empty };
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const b = (await res.json()) as {

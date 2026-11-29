@@ -11,6 +11,11 @@ type Tab = 'components' | 'rates' | 'files' | 'accounts';
 
 export default function PayrollSetupPage() {
   const [tab, setTab] = useState<Tab>('components');
+  // ?tab=accounts opens a tab directly (the placeholders list links to the account codes).
+  useEffect(() => {
+    const t = new URLSearchParams(window.location.search).get('tab');
+    if (t === 'components' || t === 'rates' || t === 'files' || t === 'accounts') setTab(t);
+  }, []);
   return (
     <div className="space-y-4">
       <PageHeader title="Payroll setup" description="Pay components, the statutory rate tables, payment file layouts and the account codes for the journal. Everything here is dated or versioned, so past payrolls stay reproducible." />

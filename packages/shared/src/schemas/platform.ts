@@ -33,7 +33,7 @@ export const setting = z.object({
   key: z.string(),
   value: z.unknown(),
   description: z.string(),
-  type: z.enum(['string', 'number', 'boolean', 'json']),
+  type: z.enum(['string', 'number', 'boolean', 'json', 'image']),
   is_public: z.boolean(),
   updated_at: isoDateTime.nullable(),
 });
@@ -46,6 +46,10 @@ export const publicSettings = z.object({
   timezone: z.string(),
   date_format: z.string(),
   locale: z.string(),
+  /** The hospital's logo (a PNG or JPEG data URL), or null while none has been uploaded. */
+  hospital_logo: z.string().nullable(),
+  /** The PeopleTrack mark (data URL) replacing the placeholder drawn in code, or null. */
+  product_logo: z.string().nullable(),
   password_policy: z.object({
     min_length: z.number().int(),
     require_upper: z.boolean(),
@@ -55,6 +59,24 @@ export const publicSettings = z.object({
   }),
 });
 export type PublicSettings = z.infer<typeof publicSettings>;
+
+// ---------------------------------------------------------------- placeholders
+/** A hospital fact or connection that still holds a placeholder, and where to change it. */
+export const placeholderItem = z.object({
+  code: z.string(),
+  area: z.string(),
+  title: z.string(),
+  /** placeholder: still the example or default value; missing: nothing set; set: filled in; confirmed: someone confirmed it. */
+  status: z.enum(['placeholder', 'missing', 'set', 'confirmed']),
+  detail: z.string(),
+  where: z.object({ label: z.string(), href: z.string().nullable() }),
+  also: z.string().nullable(),
+  /** Whether an administrator confirms it by hand (it cannot be checked automatically). */
+  confirmable: z.boolean(),
+  confirmed_at: isoDateTime.nullable(),
+  confirmed_by: z.string().nullable(),
+});
+export type PlaceholderItem = z.infer<typeof placeholderItem>;
 
 // ---------------------------------------------------------------- numbering
 export const numberingScheme = z.object({

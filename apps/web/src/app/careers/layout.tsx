@@ -1,7 +1,7 @@
 import Link from 'next/link';
 import type { ReactNode } from 'react';
 import { BRAND } from '@sil/hr-shared';
-import { BrandMark } from '@/components/brand';
+import { CareersBrand } from './brand';
 
 export const metadata = { title: { default: 'Careers', template: '%s · Careers' } };
 
@@ -12,8 +12,7 @@ export default function CareersLayout({ children }: { children: ReactNode }) {
       <header className="border-b border-[var(--border)] bg-[var(--bg)]">
         <div className="mx-auto flex max-w-4xl items-center justify-between px-4 py-4">
           <Link href="/careers" className="font-display flex items-center gap-2 font-semibold" style={{ color: 'var(--title)' }}>
-            <BrandMark size={26} />
-            Careers
+            <CareersBrand />
           </Link>
           <Link href="/login" className="muted text-sm hover:underline">Staff sign-in</Link>
         </div>

@@ -3,7 +3,7 @@
   "version": 1,
 
   "payroll": {
-    "_note": "pay_day 0 = the last working day of the month; otherwise the day of the month (moved back to the previous working day if it falls on a weekend or holiday).",
+    "_note": "TO CONFIRM with finance: pay_day 0 = the last working day of the month (the placeholder); otherwise the day of the month (moved back to the previous working day if it falls on a weekend or holiday). Also editable under Administration → Settings (payroll.pay_day).",
     "pay_day": 0,
     "proration_basis": "working_days",
     "monthly_hours": 195,
@@ -38,7 +38,7 @@
       ]
     },
     "chart_of_accounts": {
-      "_note": "TO CONFIRM with finance: the general ledger codes for the payroll journal. debit/credit null clears a side; leave a key out to keep it.",
+      "_note": "TO CONFIRM with finance: the general ledger codes for the payroll journal. Codes starting TBD are placeholders and are listed under Administration → Settings → Hospital details to confirm until replaced. Also editable under Payroll → Setup → Accounts. debit/credit null clears a side; leave a key out to keep it.",
       "EARNINGS": { "debit": "TBD-5100" },
       "OVERTIME": { "debit": "TBD-5110" },
       "DEDUCTIONS": { "credit": "TBD-2190" },
@@ -57,7 +57,7 @@
   },
 
   "medical": {
-    "_note": "TO CONFIRM: the scheme's real categories and limits (KES a scheme year). New limits apply from effective_from; earlier claims keep the limits they were made under. job_grade null = everyone not covered by a grade-specific line.",
+    "_note": "TO CONFIRM: the scheme's real categories and limits (KES a scheme year); the figures below are placeholders. Also editable under Medical → Setup. New limits apply from effective_from; earlier claims keep the limits they were made under. job_grade null = everyone not covered by a grade-specific line.",
     "effective_from": "2027-01-01",
     "schemes": [
       {
@@ -70,7 +70,7 @@
         "contributions_enabled": false,
         "categories": [
           { "code": "inpatient", "name": "Inpatient", "sharing": "shared", "co_pay_pct": 0, "pre_auth_required": true, "limits": [{ "job_grade": null, "annual_limit": "1000000.00" }, { "job_grade": "G1", "annual_limit": "2000000.00" }, { "job_grade": "G2", "annual_limit": "2000000.00" }, { "job_grade": "G3", "annual_limit": "2000000.00" }] },
-          { "code": "outpatient", "name": "Outpatient", "sharing": "shared", "co_pay_pct": 10, "per_visit_cap": "20000.00", "limits": [{ "job_grade": null, "annual_limit": "100000.00" }, { "job_grade": "G1", "annual_limit": "200000.00" }, { "job_grade": "G2", "annual_limit": "200000.00" }, { "job_grade": "G3", "annual_limit": "200000.00" }] },
+          { "code": "outpatient", "name": "Outpatient", "sharing": "shared", "co_pay_pct": 10, "per_visit_cap": "20000.00", "pre_auth_required": true, "_pre_auth_note": "TO CONFIRM: whether outpatient claims need an approved pre-authorisation. true (the placeholder) = yes; false = claimed directly (the billing desk can still hold an amount). Also editable under Medical → Setup.", "limits": [{ "job_grade": null, "annual_limit": "100000.00" }, { "job_grade": "G1", "annual_limit": "200000.00" }, { "job_grade": "G2", "annual_limit": "200000.00" }, { "job_grade": "G3", "annual_limit": "200000.00" }] },
           { "code": "maternity", "name": "Maternity", "sharing": "shared", "waiting_days": 270, "principal_and_spouse_only": true, "limits": [{ "job_grade": null, "annual_limit": "150000.00" }] },
           { "code": "dental", "name": "Dental", "sharing": "per_person", "co_pay_pct": 20, "limits": [{ "job_grade": null, "annual_limit": "30000.00", "dependant_limit": "30000.00" }] },
           { "code": "optical", "name": "Optical", "sharing": "per_person", "limits": [{ "job_grade": null, "annual_limit": "25000.00", "dependant_limit": "25000.00" }] }
@@ -110,6 +110,17 @@
     "enabled": false,
     "username": "",
     "sender_id": ""
+  },
+
+  "integrations": {
+    "_note": "TO CONFIRM: procurement_url is the base URL of sil_procurement for exit clearance, e.g. https://procurement.your-hospital.co.ke (PeopleTrack calls {url}/api/v1/integration/hr/staff/{staff number}/exit-clearance). Empty = use PROCUREMENT_API_URL from .env, or check assets by hand when that is empty too. The API key always stays in PROCUREMENT_API_KEY in .env. Also editable under Administration → Settings (integrations.procurement_url).",
+    "procurement_url": ""
+  },
+
+  "branding": {
+    "_note": "TO CONFIRM: logo image files (PNG or JPEG, under 300 KB) placed in this folder next to site.json, e.g. \"hospital-logo.png\". null = keep what is uploaded (the placeholder until then). Also uploadable under Administration → Settings (branding.hospital_logo, branding.product_logo).",
+    "hospital_logo_file": null,
+    "product_logo_file": null
   },
 
   "devices": [

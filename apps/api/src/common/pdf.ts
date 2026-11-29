@@ -26,3 +26,20 @@ export function brandFooter(doc: PDFKit.PDFDocument, extra?: string) {
   doc.moveDown(1.2).font('Body').fontSize(7.5).fillColor('#5b6b80').text([extra, `Generated with ${BRAND.name} · ${BRAND.endorsement}`].filter(Boolean).join('  ·  '));
   doc.fillColor('#000');
 }
+
+/**
+ * The hospital logo (the branding.hospital_logo setting, a PNG or JPEG data URL) in the top
+ * right corner of the first page. Does nothing while no logo has been uploaded.
+ */
+export function drawLogo(doc: PDFKit.PDFDocument, dataUrl: string | null | undefined, maxWidth = 120, maxHeight = 44) {
+  const m = dataUrl ? /^data:image\/(?:png|jpeg);base64,(.+)$/.exec(dataUrl) : null;
+  if (!m) return;
+  const { x, y } = { x: doc.x, y: doc.y };
+  try {
+    doc.image(Buffer.from(m[1], 'base64'), doc.page.width - doc.page.margins.right - maxWidth, doc.page.margins.top - 10, { fit: [maxWidth, maxHeight], align: 'right' });
+  } catch {
+    /* an unreadable image is left out rather than failing the document */
+  }
+  doc.x = x;
+  doc.y = y;
+}

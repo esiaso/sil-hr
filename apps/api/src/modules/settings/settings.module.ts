@@ -43,6 +43,10 @@ const tz = z.string().refine((v) => {
   }
 }, 'Unknown IANA timezone');
 
+/** A PNG or JPEG as a data URL (at most about 300 KB of image), or empty for none. */
+const imageDataUrl = z.string().max(400_000, 'Image too large: keep it under 300 KB').refine((v) => v === '' || /^data:image\/(png|jpeg);base64,[A-Za-z0-9+/=]+$/.test(v), 'A PNG or JPEG image (data URL), or empty');
+const httpUrlOrEmpty = z.string().trim().max(500).refine((v) => v === '' || /^https?:\/\/[^\s/]+/.test(v), 'An http(s) URL, or empty').transform((v) => v.replace(/\/$/, ''));
+
 /** Every configurable setting, with its default. Nothing of this kind is hardcoded elsewhere. */
 export const SETTINGS = {
   'organisation.currency': def({ schema: z.string().regex(/^[A-Z]{3}$/), default: 'KES', type: 'string', description: 'ISO 4217 currency for money amounts', isPublic: true }),
@@ -84,6 +88,9 @@ export const SETTINGS = {
   'payroll.pay_day': def({ schema: z.number().int().min(0).max(31), default: 0, type: 'number', description: 'Day of the month salaries are paid; 0 = the last working day' }),
   'payroll.variance_threshold_pct': def({ schema: z.number().min(0).max(100), default: 10, type: 'number', description: 'Net pay changes above this percentage are flagged in the variance report' }),
   'payroll.notify_payslips': def({ schema: z.boolean(), default: true, type: 'boolean', description: 'Tell staff by email and in the app when their payslip is ready' }),
+  'branding.hospital_logo': def({ schema: imageDataUrl, default: '', type: 'image', isPublic: true, description: 'PLACEHOLDER until uploaded: the hospital\u2019s logo (PNG or JPEG, under 300 KB), shown on sign-in, the careers site and payslips. Empty: the hospital name alone' }),
+  'branding.product_logo': def({ schema: imageDataUrl, default: '', type: 'image', isPublic: true, description: 'PLACEHOLDER until uploaded: the official PeopleTrack mark (square PNG or JPEG). Empty: the placeholder mark drawn in code' }),
+  'integrations.procurement_url': def({ schema: httpUrlOrEmpty, default: '', type: 'string', description: 'PLACEHOLDER until confirmed: base URL of sil_procurement for exit clearance (it calls {url}/api/v1/integration/hr/staff/{staff number}/exit-clearance). Empty: PROCUREMENT_API_URL from the environment. The API key always comes from PROCUREMENT_API_KEY' }),
   'documents.download_url_ttl_seconds': def({ schema: z.number().int().min(30).max(3600), default: 300, type: 'number', description: 'Lifetime of signed download links' }),
   'documents.allowed_mime_types': def({
     schema: z.array(z.string()).min(1),
@@ -147,6 +154,8 @@ export class SettingsService {
       timezone: await this.get('locale.timezone'),
       date_format: await this.get('locale.date_format'),
       locale: await this.get('locale.language'),
+      hospital_logo: (await this.get('branding.hospital_logo')) || null,
+      product_logo: (await this.get('branding.product_logo')) || null,
       password_policy: await this.passwordPolicy(),
     };
   }

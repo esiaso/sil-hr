@@ -30,7 +30,8 @@ export function Shell({ children }: { children: ReactNode }) {
 }
 
 function Logo({ compact }: { compact?: boolean }) {
-  return <Wordmark compact={compact} />;
+  const { settings } = useSession();
+  return <Wordmark compact={compact} src={settings.product_logo} />;
 }
 
 function useTheme(): ['light' | 'dark', () => void] {

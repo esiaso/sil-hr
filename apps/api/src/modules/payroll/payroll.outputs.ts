@@ -11,6 +11,7 @@ import { AuditAction } from '@sil/hr-shared';
 import { writeAudit } from '../audit/audit.subscriber';
 import { Employee, EmployeeBankAccount } from '../employees/employee.entities';
 import { PaymentFileFormat, PayrollRun, Payslip, PayslipLine } from './payroll.entities';
+import { SettingsService } from '../settings/settings.module';
 import { p9Pdf, payslipPdf, type P9Row } from './payroll.pdf';
 import { PayrollService } from './payroll.service';
 
@@ -45,6 +46,7 @@ export class PayrollOutputs {
   constructor(
     @InjectDataSource() private readonly dataSource: DataSource,
     private readonly payroll: PayrollService,
+    private readonly settings: SettingsService,
   ) {}
 
   private async approvedRun(id: string) {
@@ -217,7 +219,7 @@ export class PayrollOutputs {
     }
     const pin = decrypt(e?.kraPinEnc);
     const body = await payslipPdf({
-      organisation: org?.legal_name ?? org?.name ?? 'PeopleTrack', number: s.number, periodLabel: periodLabel(run.period), payDate: run.payDate,
+      organisation: org?.legal_name ?? org?.name ?? 'PeopleTrack', logo: await this.settings.get('branding.hospital_logo'), number: s.number, periodLabel: periodLabel(run.period), payDate: run.payDate,
       employee: { name: s.employeeName, staffNumber: s.staffNumber, department: s.departmentName, position: (s.inputs.position as string | null) ?? e?.position?.title ?? null, kraPin: pin ? `${pin.slice(0, 1)}•••••••${pin.slice(-3)}` : null, nssfNumber: e?.nssfNumber ?? null, shaNumber: e?.shaNumber ?? null },
       lines: lines.map((l) => ({ name: l.name, kind: l.kind, amount: l.amount, detail: l.detail })), gross: s.gross, totalDeductions: s.totalDeductions, net: s.net, taxablePay: s.taxablePay, tax: s.tax,
       payment, draft: !['approved', 'paid', 'closed'].includes(run.status),
@@ -274,7 +276,7 @@ export class PayrollOutputs {
       };
     });
     const org = await this.payroll.organisation();
-    const body = await p9Pdf({ organisation: org?.legal_name ?? org?.name ?? 'PeopleTrack', employerPin: org?.kra_pin ?? null, year, employee: { name: e.displayName, staffNumber: e.staffNumber, kraPin: decrypt(e.kraPinEnc) }, rows });
+    const body = await p9Pdf({ organisation: org?.legal_name ?? org?.name ?? 'PeopleTrack', logo: await this.settings.get('branding.hospital_logo'), employerPin: org?.kra_pin ?? null, year, employee: { name: e.displayName, staffNumber: e.staffNumber, kraPin: decrypt(e.kraPinEnc) }, rows });
     if (access.employeeId !== employeeId) await writeAudit(this.dataSource.manager, { action: AuditAction.SENSITIVE_READ, entityType: 'Employee', entityId: e.id, after: { p9: year } });
     return { fileName: `p9-${year}-${e.staffNumber}.pdf`, mimeType: 'application/pdf', body };
   }

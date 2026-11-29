@@ -71,6 +71,10 @@ export function Card({ children, className }: { children: ReactNode; className?:
 }
 
 const BADGE: Record<string, string> = {
+  "setup placeholder": "bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-300",
+  "setup missing": "bg-red-100 text-red-800 dark:bg-red-900/40 dark:text-red-300",
+  "setup set": "bg-sky-100 text-sky-800 dark:bg-sky-900/40 dark:text-sky-300",
+  "setup confirmed": "bg-emerald-100 text-emerald-800 dark:bg-emerald-900/40 dark:text-emerald-300",
   "needed before exit": "bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-300",
   "items held": "bg-red-100 text-red-800 dark:bg-red-900/40 dark:text-red-300",
   "cleared": "bg-emerald-100 text-emerald-800 dark:bg-emerald-900/40 dark:text-emerald-300",
