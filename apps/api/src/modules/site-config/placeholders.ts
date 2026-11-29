@@ -11,7 +11,7 @@ import { RequestContext } from '../../common/request-context';
 import { ZResponse } from '../../common/zod';
 import { writeAudit } from '../audit/audit.subscriber';
 import { ProcurementClient } from '../lifecycle/procurement.client';
-import { SettingsService } from '../settings/settings.module';
+import { BUILT_IN_LOGOS, SettingsService } from '../settings/settings.module';
 
 /**
  * Hospital facts and connections that were not known when PeopleTrack was set up, so they
@@ -119,10 +119,11 @@ export class PlaceholdersService {
       where: { label: 'Administration → Settings → branding.hospital_logo', href: '/admin/settings#branding.hospital_logo' },
       also: 'config/site.json → branding.hospital_logo_file',
     });
+    const productLogo = await this.settings.get('branding.product_logo');
     add({
       code: 'branding.product_logo', area: 'Logos', title: 'PeopleTrack logo',
-      status: (await this.settings.get('branding.product_logo')) ? 'set' : 'placeholder',
-      detail: (await this.settings.get('branding.product_logo')) ? 'The official mark is uploaded.' : 'The placeholder mark drawn in code is shown.',
+      status: 'set',
+      detail: productLogo === BUILT_IN_LOGOS.product ? 'The PeopleTrack icon from the SynergyOne brand sheet (the built-in default).' : 'A replacement mark is uploaded.',
       where: { label: 'Administration → Settings → branding.product_logo', href: '/admin/settings#branding.product_logo' },
       also: 'config/site.json → branding.product_logo_file',
     });

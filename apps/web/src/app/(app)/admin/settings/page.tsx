@@ -8,6 +8,8 @@ import { Badge, Button, Input, Loading, PageHeader, ProblemBanner, Select } from
 import { hr, unwrap } from '@/lib/api';
 import { useSession } from '@/lib/session';
 
+const BUILT_IN_LOGO_KEYS = ['branding.product_logo', 'branding.suite_logo', 'branding.company_logo'];
+
 /** Reads a picked PNG or JPEG as a data URL (the API keeps images under about 300 KB). */
 function readImage(file: File): Promise<string> {
   return new Promise((resolve, reject) => {
@@ -28,6 +30,11 @@ function ImageSettingRow({ s, canEdit }: { s: Setting; canEdit: boolean }) {
     onSuccess: () => { void qc.invalidateQueries({ queryKey: ['settings'] }); void qc.invalidateQueries({ queryKey: ['placeholders'] }); },
   });
   const value = String(s.value ?? '');
+  // The PeopleTrack, SynergyOne and Synergy Informatics logos ship with built-in artwork
+  // (/brand/…); clearing an upload goes back to it. The hospital logo has none.
+  const builtIn = value.startsWith('/brand/');
+  const hasBuiltIn = builtIn || BUILT_IN_LOGO_KEYS.includes(s.key);
+  // Shown on a white tile: the brand artwork is drawn for light backgrounds.
   return (
     <tr id={s.key} className="scroll-mt-24">
       <td>
@@ -36,8 +43,12 @@ function ImageSettingRow({ s, canEdit }: { s: Setting; canEdit: boolean }) {
         {(error ?? save.error) && <div className="text-xs text-red-600">{error ?? (save.error as Error).message}</div>}
       </td>
       <td className="w-72">
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        {value ? <img src={value} alt={`Current ${s.key}`} className="mb-2 max-h-12 max-w-[12rem] object-contain" /> : <div className="muted mb-2 text-xs">None uploaded (placeholder in use)</div>}
+        {value ? (
+          <div className="mb-2 flex items-center gap-2">
+            <span className="inline-block rounded-md bg-white p-1 leading-none ring-1 ring-[var(--border)]">{/* eslint-disable-next-line @next/next/no-img-element */}<img src={value} alt={`Current ${s.key}`} className="max-h-12 max-w-[12rem] object-contain" /></span>
+            {builtIn && <span className="muted text-xs">Built-in (SynergyOne brand sheet)</span>}
+          </div>
+        ) : <div className="muted mb-2 text-xs">None uploaded</div>}
         {canEdit && (
           <input
             type="file"
@@ -54,7 +65,7 @@ function ImageSettingRow({ s, canEdit }: { s: Setting; canEdit: boolean }) {
           />
         )}
       </td>
-      <td className="w-20">{canEdit && value && <Button variant="secondary" busy={save.isPending} onClick={() => save.mutate('')}>Remove</Button>}</td>
+      <td className="w-20">{canEdit && value && !builtIn && <Button variant="secondary" busy={save.isPending} onClick={() => save.mutate('')}>{hasBuiltIn ? 'Use the built-in logo' : 'Remove'}</Button>}</td>
     </tr>
   );
 }

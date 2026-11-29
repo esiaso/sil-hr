@@ -45,6 +45,17 @@ const tz = z.string().refine((v) => {
 
 /** A PNG or JPEG as a data URL (at most about 300 KB of image), or empty for none. */
 const imageDataUrl = z.string().max(400_000, 'Image too large: keep it under 300 KB').refine((v) => v === '' || /^data:image\/(png|jpeg);base64,[A-Za-z0-9+/=]+$/.test(v), 'A PNG or JPEG image (data URL), or empty');
+/**
+ * The SynergyOne brand artwork shipped with the web app (apps/web/public/brand), extracted
+ * from the SynergyOne brand sheet. These are the defaults of the logo settings below: an
+ * uploaded image replaces one, and saving it empty goes back to the shipped artwork.
+ */
+export const BUILT_IN_LOGOS = {
+  product: '/brand/peopletrack-icon.png',
+  suite: '/brand/synergyone-icon.png',
+  company: '/brand/synergy-informatics-logo.png',
+} as const;
+const builtInLogo = (path: string) => z.string().max(400_000, 'Image too large: keep it under 300 KB').refine((v) => v === '' || v === path || /^data:image\/(png|jpeg);base64,[A-Za-z0-9+/=]+$/.test(v), 'A PNG or JPEG image (data URL), or empty for the built-in artwork');
 const httpUrlOrEmpty = z.string().trim().max(500).refine((v) => v === '' || /^https?:\/\/[^\s/]+/.test(v), 'An http(s) URL, or empty').transform((v) => v.replace(/\/$/, ''));
 
 /** Every configurable setting, with its default. Nothing of this kind is hardcoded elsewhere. */
@@ -89,7 +100,9 @@ export const SETTINGS = {
   'payroll.variance_threshold_pct': def({ schema: z.number().min(0).max(100), default: 10, type: 'number', description: 'Net pay changes above this percentage are flagged in the variance report' }),
   'payroll.notify_payslips': def({ schema: z.boolean(), default: true, type: 'boolean', description: 'Tell staff by email and in the app when their payslip is ready' }),
   'branding.hospital_logo': def({ schema: imageDataUrl, default: '', type: 'image', isPublic: true, description: 'PLACEHOLDER until uploaded: the hospital\u2019s logo (PNG or JPEG, under 300 KB), shown on sign-in, the careers site and payslips. Empty: the hospital name alone' }),
-  'branding.product_logo': def({ schema: imageDataUrl, default: '', type: 'image', isPublic: true, description: 'PLACEHOLDER until uploaded: the official PeopleTrack mark (square PNG or JPEG). Empty: the placeholder mark drawn in code' }),
+  'branding.product_logo': def({ schema: builtInLogo(BUILT_IN_LOGOS.product), default: BUILT_IN_LOGOS.product, type: 'image', isPublic: true, description: 'The PeopleTrack app icon (square PNG or JPEG), shown in the menu, on sign-in and as the browser icon. Default: the icon from the SynergyOne brand sheet' }),
+  'branding.suite_logo': def({ schema: builtInLogo(BUILT_IN_LOGOS.suite), default: BUILT_IN_LOGOS.suite, type: 'image', isPublic: true, description: 'The SynergyOne Application Suite icon, shown with the suite name on sign-in. Default: the suite icon from the SynergyOne brand sheet' }),
+  'branding.company_logo': def({ schema: builtInLogo(BUILT_IN_LOGOS.company), default: BUILT_IN_LOGOS.company, type: 'image', isPublic: true, description: 'The Synergy Informatics logo ("Developed by" on sign-in). Default: the company logo from the SynergyOne brand sheet' }),
   'integrations.procurement_url': def({ schema: httpUrlOrEmpty, default: '', type: 'string', description: 'PLACEHOLDER until confirmed: base URL of sil_procurement for exit clearance (it calls {url}/api/v1/integration/hr/staff/{staff number}/exit-clearance). Empty: PROCUREMENT_API_URL from the environment. The API key always comes from PROCUREMENT_API_KEY' }),
   'documents.download_url_ttl_seconds': def({ schema: z.number().int().min(30).max(3600), default: 300, type: 'number', description: 'Lifetime of signed download links' }),
   'documents.allowed_mime_types': def({
@@ -126,6 +139,14 @@ export class SettingsService {
     if (!d) throw notFound('Setting');
     const parsed = (d.schema as z.ZodType).safeParse(value);
     if (!parsed.success) throw new ProblemException(422, 'validation_failed', `Invalid value for ${key}`, zodErrors(parsed.error));
+    // A logo with built-in artwork goes back to that artwork when it is cleared.
+    if (d.type === 'image' && d.default !== '' && (parsed.data === '' || parsed.data === d.default)) {
+      await this.dataSource.transaction(async (m) => {
+        const existing = await m.getRepository(Setting).findOneBy({ key });
+        if (existing) await m.getRepository(Setting).remove(existing); // audited like any change
+      });
+      return (await this.list()).find((s) => s.key === key)!;
+    }
     await this.dataSource.transaction(async (m) => {
       const repo = m.getRepository(Setting);
       const existing = await repo.findOneBy({ key });
@@ -156,6 +177,8 @@ export class SettingsService {
       locale: await this.get('locale.language'),
       hospital_logo: (await this.get('branding.hospital_logo')) || null,
       product_logo: (await this.get('branding.product_logo')) || null,
+      suite_logo: (await this.get('branding.suite_logo')) || null,
+      company_logo: (await this.get('branding.company_logo')) || null,
       password_policy: await this.passwordPolicy(),
     };
   }

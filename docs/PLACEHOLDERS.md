@@ -34,7 +34,9 @@ Values can be changed on screen, or in `config/site.json` (copy `config/site.exa
 | **Procurement exit clearance endpoint** | Not connected: HR checks assets and petty cash by hand | Administration → Settings → `integrations.procurement_url` | `integrations.procurement_url`, or `PROCUREMENT_API_URL` in `.env`. The key is always `PROCUREMENT_API_KEY` in `.env` |
 | **Where SynergyOne ID (Keycloak) is hosted** | Off, or the development Keycloak (`localhost` / `keycloak`) | Not on screen (it needs a restart and a client secret) | `OIDC_ISSUER`, `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET`, `OIDC_REDIRECT_URIS`, `OIDC_POST_LOGOUT_REDIRECT_URI`, `KEYCLOAK_SYNC_CLIENT_*` in `.env`; see [SSO.md](SSO.md) |
 | **Hospital logo** | None: the hospital name alone | Administration → Settings → `branding.hospital_logo` (upload) | `branding.hospital_logo_file` |
-| **PeopleTrack logo** | The mark drawn in code (`apps/web/src/components/brand.tsx`) | Administration → Settings → `branding.product_logo` (upload) | `branding.product_logo_file` |
+| **PeopleTrack logo** | The PeopleTrack icon from the SynergyOne brand sheet (`apps/web/public/brand/peopletrack-icon.png`) | Administration → Settings → `branding.product_logo` (upload; clear it to go back to the built-in icon) | `branding.product_logo_file` |
+| **SynergyOne suite logo** | The suite icon from the brand sheet (`apps/web/public/brand/synergyone-icon.png`) | Administration → Settings → `branding.suite_logo` | `branding.suite_logo_file` |
+| **Synergy Informatics logo** | The company logo from the brand sheet (`apps/web/public/brand/synergy-informatics-logo.png`) | Administration → Settings → `branding.company_logo` | `branding.company_logo_file` |
 
 ### Notes
 
@@ -57,6 +59,8 @@ Values can be changed on screen, or in `config/site.json` (copy `config/site.exa
   `localhost`, `keycloak` or an `.example` domain), this item shows as a placeholder. Staff keep
   signing in with PeopleTrack passwords until SSO is turned on.
 - **Logos.** Use PNG or JPEG under 300 KB. The hospital logo is shown on sign-in, the careers
-  site, payslips, P9 cards and generated letters. The PeopleTrack logo replaces the placeholder
-  mark in the sidebar, sign-in and the careers site, and works best square. **Remove** goes back
-  to the placeholder.
+  site, payslips, P9 cards and generated letters. The PeopleTrack, SynergyOne and Synergy Informatics
+  logos default to the artwork taken from the SynergyOne brand sheet; an upload replaces it in the
+  sidebar, sign-in and the careers site (the PeopleTrack icon works best square), and **Use the
+  built-in logo** goes back to the shipped artwork. For the hospital logo, **Remove** goes back to
+  the hospital name alone.

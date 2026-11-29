@@ -31,7 +31,7 @@ export function Shell({ children }: { children: ReactNode }) {
 
 function Logo({ compact }: { compact?: boolean }) {
   const { settings } = useSession();
-  return <Wordmark compact={compact} src={settings.product_logo} />;
+  return <Wordmark compact={compact} endorsement src={settings.product_logo} />;
 }
 
 function useTheme(): ['light' | 'dark', () => void] {
@@ -217,7 +217,7 @@ function Frame({ children }: { children: ReactNode }) {
     <div className="flex h-screen overflow-hidden">
       <a href="#main" className="sr-only focus:not-sr-only focus:absolute focus:z-50 focus:rounded focus:bg-white focus:p-2">Skip to content</a>
       <aside className={cx('hidden shrink-0 flex-col transition-[width] lg:flex', collapsed ? 'w-20' : 'w-64')}>
-        <div className={cx('flex items-center px-6 py-5', collapsed ? 'justify-center px-0' : 'justify-between')}>
+        <div className={cx('flex items-center py-5', collapsed ? 'justify-center px-0' : 'justify-between pr-4 pl-5')}>
           <Link href="/" aria-label="PeopleTrack home"><Logo compact={collapsed} /></Link>
           {!collapsed && <button type="button" aria-label="Collapse the menu" title="Collapse the menu" onClick={() => setCollapse(true)} className="muted rounded-md p-1 hover:bg-[var(--hover)]"><PanelLeftClose size={18} /></button>}
         </div>
