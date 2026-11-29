@@ -11,7 +11,7 @@ import { api, bearer, closeApp, db, login, testApp } from './helpers';
 const B = '/api/v1';
 const PNG_B64 = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
 const PNG = `data:image/png;base64,${PNG_B64}`;
-const KEYS = ['branding.hospital_logo', 'branding.product_logo', 'integrations.procurement_url', 'placeholders.confirmed', 'site_config.applied'];
+const KEYS = ['branding.hospital_logo', 'branding.product_logo', 'branding.suite_logo', 'branding.company_logo', 'integrations.procurement_url', 'placeholders.confirmed', 'site_config.applied'];
 
 describe('placeholders still to confirm', () => {
   afterAll(async () => {
@@ -28,7 +28,9 @@ describe('placeholders still to confirm', () => {
     expect(Object.keys(by).sort()).toEqual(['branding.hospital_logo', 'branding.product_logo', 'integrations.procurement', 'medical.limits', 'medical.outpatient_pre_auth', 'payroll.gl_codes', 'payroll.pay_day', 'sso.host']);
     expect(by['payroll.pay_day']).toMatchObject({ status: 'placeholder', confirmable: true, where: { href: '/admin/settings#payroll.pay_day' } });
     expect(by['branding.hospital_logo']).toMatchObject({ status: 'missing', confirmable: false });
-    expect(by['branding.product_logo'].status).toBe('placeholder');
+    // The PeopleTrack icon from the SynergyOne brand sheet ships as the default.
+    expect(by['branding.product_logo'].status).toBe('set');
+    expect(by['branding.product_logo'].detail).toMatch(/built-in default/);
     // The tests point PROCUREMENT_API_URL / _KEY at a mock; single sign-on is off.
     expect(by['integrations.procurement']).toMatchObject({ status: 'set' });
     expect(by['integrations.procurement'].detail).toMatch(/environment/);
@@ -76,7 +78,7 @@ describe('placeholders still to confirm', () => {
     expect((await api(app).put(`${B}/settings/branding.hospital_logo`).set(t).send({ value: 'data:image/svg+xml;base64,PHN2Zz4=' })).status).toBe(422);
     expect((await api(app).put(`${B}/settings/branding.hospital_logo`).set(t).send({ value: PNG })).status).toBe(200);
     const pub = await api(app).get(`${B}/settings/public`);
-    expect(pub.body).toMatchObject({ hospital_logo: PNG, product_logo: null });
+    expect(pub.body).toMatchObject({ hospital_logo: PNG, product_logo: '/brand/peopletrack-icon.png', suite_logo: '/brand/synergyone-icon.png', company_logo: '/brand/synergy-informatics-logo.png' });
     const list = await api(app).get(`${B}/admin/placeholders`).set(t);
     expect((list.body as { code: string; status: string }[]).find((i) => i.code === 'branding.hospital_logo')!.status).toBe('set');
 
@@ -90,6 +92,22 @@ describe('placeholders still to confirm', () => {
     doc.end();
     await done;
     expect(Buffer.concat(chunks).toString('latin1')).toMatch(/\/Subtype \/Image/);
+  });
+
+  it('the suite logos default to the built-in artwork, can be replaced, and go back when cleared', async () => {
+    const app = await testApp();
+    const t = bearer(await login(app, 'admin'));
+    const listed = async () => Object.fromEntries(((await api(app).get(`${B}/settings`).set(t)).body as { key: string; value: unknown }[]).map((x) => [x.key, x.value]));
+    expect((await listed())['branding.suite_logo']).toBe('/brand/synergyone-icon.png');
+    // Only the key's own built-in path is accepted, not another file on the web server.
+    expect((await api(app).put(`${B}/settings/branding.suite_logo`).set(t).send({ value: '/brand/peopletrack-icon.png' })).status).toBe(422);
+    expect((await api(app).put(`${B}/settings/branding.hospital_logo`).set(t).send({ value: '/brand/synergyone-icon.png' })).status).toBe(422);
+    expect((await api(app).put(`${B}/settings/branding.company_logo`).set(t).send({ value: PNG })).status).toBe(200);
+    expect((await api(app).get(`${B}/settings/public`)).body.company_logo).toBe(PNG);
+    const cleared = await api(app).put(`${B}/settings/branding.company_logo`).set(t).send({ value: '' });
+    expect(cleared.status).toBe(200);
+    expect(cleared.body).toMatchObject({ value: '/brand/synergy-informatics-logo.png', updated_at: null });
+    expect((await api(app).get(`${B}/settings/public`)).body.company_logo).toBe('/brand/synergy-informatics-logo.png');
   });
 
   it('config/site.json sets the procurement URL and logo files', async () => {

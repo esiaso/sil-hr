@@ -48,8 +48,12 @@ export const publicSettings = z.object({
   locale: z.string(),
   /** The hospital's logo (a PNG or JPEG data URL), or null while none has been uploaded. */
   hospital_logo: z.string().nullable(),
-  /** The PeopleTrack mark (data URL) replacing the placeholder drawn in code, or null. */
+  /** The PeopleTrack app icon: an uploaded data URL, or the built-in artwork's path (/brand/…). */
   product_logo: z.string().nullable(),
+  /** The SynergyOne Application Suite icon: an uploaded data URL, or the built-in artwork's path. */
+  suite_logo: z.string().nullable(),
+  /** The Synergy Informatics company logo: an uploaded data URL, or the built-in artwork's path. */
+  company_logo: z.string().nullable(),
   password_policy: z.object({
     min_length: z.number().int(),
     require_upper: z.boolean(),

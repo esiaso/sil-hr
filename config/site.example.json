@@ -118,9 +118,11 @@
   },
 
   "branding": {
-    "_note": "TO CONFIRM: logo image files (PNG or JPEG, under 300 KB) placed in this folder next to site.json, e.g. \"hospital-logo.png\". null = keep what is uploaded (the placeholder until then). Also uploadable under Administration → Settings (branding.hospital_logo, branding.product_logo).",
+    "_note": "TO CONFIRM: logo image files (PNG or JPEG, under 300 KB) placed in this folder next to site.json, e.g. \"hospital-logo.png\". null = keep what is uploaded (for the hospital logo, none until then; the PeopleTrack, SynergyOne and Synergy Informatics logos default to the artwork from the SynergyOne brand sheet). Also uploadable under Administration → Settings (branding.hospital_logo, branding.product_logo, branding.suite_logo, branding.company_logo).",
     "hospital_logo_file": null,
-    "product_logo_file": null
+    "product_logo_file": null,
+    "suite_logo_file": null,
+    "company_logo_file": null
   },
 
   "devices": [

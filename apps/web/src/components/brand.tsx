@@ -1,44 +1,83 @@
 import { BRAND } from '@sil/hr-shared';
 
 /**
- * PeopleTrack mark and wordmark: a PLACEHOLDER drawn in code (no official vector logo was
- * supplied with the brand framework). A navy tile with a rising track line that ends in the
- * PeopleTrack amber dot. Upload the final artwork under Administration → Settings
- * (branding.product_logo) and it is shown instead; pass it as `src`.
+ * SynergyOne brand artwork shipped in apps/web/public/brand, taken from the SynergyOne brand
+ * sheet. Each is the default of a logo setting under Administration → Settings
+ * (branding.product_logo, branding.suite_logo, branding.company_logo); an upload there is
+ * passed in as `src` and shown instead.
  */
+export const BRAND_ART = {
+  product: '/brand/peopletrack-icon.png',
+  suite: '/brand/synergyone-icon.png',
+  company: '/brand/synergy-informatics-logo.png',
+} as const;
+
+/** The PeopleTrack app icon: the amber tile with three people. */
 export function BrandMark({ size = 28, src }: { size?: number; src?: string | null }) {
   // eslint-disable-next-line @next/next/no-img-element
-  if (src) return <img src={src} width={size} height={size} alt="" aria-hidden className="rounded-md object-contain" style={{ width: size, height: size }} />;
+  return <img src={src || BRAND_ART.product} width={size} height={size} alt="" aria-hidden className="shrink-0 object-contain" style={{ width: size, height: size }} />;
+}
+
+/** "People" in Corporate Navy (white on dark), "Track" in PeopleTrack amber. */
+export function ProductName({ className = '', inverse }: { className?: string; inverse?: boolean }) {
   return (
-    <svg width={size} height={size} viewBox="0 0 32 32" aria-hidden focusable="false">
-      <rect width="32" height="32" rx="8" fill="#16345B" />
-      <circle cx="11" cy="10.5" r="3.2" fill="#FFFFFF" />
-      <path d="M6.5 24.5 L13 18 L18 21.5 L24.5 13" fill="none" stroke="#FFFFFF" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" />
-      <circle cx="25" cy="12.5" r="3" fill="#D97706" />
-    </svg>
+    <span className={`font-display font-bold tracking-tight whitespace-nowrap ${className}`}>
+      <span style={{ color: inverse ? '#FFFFFF' : 'var(--title)' }}>People</span>
+      <span style={{ color: inverse ? '#FBBF24' : 'var(--highlight-text)' }}>Track</span>
+    </span>
   );
 }
 
-/** "People" in Corporate Navy, "Track" in the PeopleTrack amber (dark enough to read). */
-export function Wordmark({ size = 'md', compact, src }: { size?: 'sm' | 'md' | 'lg'; compact?: boolean; src?: string | null }) {
-  const text = { sm: 'text-base', md: 'text-lg', lg: 'text-2xl' }[size];
-  const mark = { sm: 24, md: 28, lg: 36 }[size];
+/** "Synergy" in navy and "One" in Suite Blue (lighter tints on dark backgrounds). */
+export function SynergyOneWordmark({ className = '', inverse }: { className?: string; inverse?: boolean }) {
   return (
-    <span className="flex items-center gap-2" aria-label={BRAND.name}>
+    <span className={`font-display font-bold whitespace-nowrap ${className}`}>
+      <span style={{ color: inverse ? '#FFFFFF' : 'var(--title)' }}>Synergy</span>
+      <span style={{ color: inverse ? '#7DB8F2' : 'var(--suite)' }}>One</span>
+    </span>
+  );
+}
+
+/** Mark and wordmark, optionally with "Part of the SynergyOne Suite" underneath. */
+export function Wordmark({ size = 'md', compact, endorsement, src }: { size?: 'sm' | 'md' | 'lg'; compact?: boolean; endorsement?: boolean; src?: string | null }) {
+  const text = { sm: 'text-base', md: 'text-lg', lg: 'text-[1.75rem] leading-tight' }[size];
+  const mark = { sm: 28, md: 34, lg: 52 }[size];
+  return (
+    <span className={`flex min-w-0 items-center ${size === 'lg' ? 'gap-3' : 'gap-2.5'}`} aria-label={BRAND.name}>
       <BrandMark size={mark} src={src} />
       {!compact && (
-        <span className={`font-display font-bold tracking-tight ${text}`} aria-hidden>
-          <span style={{ color: 'var(--title)' }}>People</span>
-          <span style={{ color: 'var(--highlight-text)' }}>Track</span>
+        <span className="flex min-w-0 flex-col" aria-hidden>
+          <ProductName className={text} />
+          {endorsement && <Endorsement className={size === 'lg' ? 'text-[13px]' : 'text-[11px]'} />}
         </span>
       )}
     </span>
   );
 }
 
-/** "Part of the SynergyOne Suite", for sign-in, the careers site and document footers. */
-export function Endorsement({ className = '' }: { className?: string }) {
-  return <span className={`muted text-xs ${className}`}>{BRAND.endorsement}</span>;
+/** "Part of the SynergyOne Suite", for sign-in, the menu and the careers site. */
+export function Endorsement({ className = '', inverse }: { className?: string; inverse?: boolean }) {
+  return (
+    <span className={`text-xs font-medium whitespace-nowrap ${inverse ? 'text-white/75' : 'muted'} ${className}`}>
+      Part of the <SynergyOneWordmark inverse={inverse} /> Suite
+    </span>
+  );
+}
+
+/** The SynergyOne Application Suite icon (the eight app tiles in the blue orbit). */
+export function SuiteIcon({ height = 40, src, className = '' }: { height?: number; src?: string | null; className?: string }) {
+  // eslint-disable-next-line @next/next/no-img-element
+  return <img src={src || BRAND_ART.suite} alt="" aria-hidden className={`w-auto shrink-0 object-contain ${className}`} style={{ height }} />;
+}
+
+/** The Synergy Informatics logo, on a white tile in both themes (the artwork is drawn for white). */
+export function CompanyLogo({ height = 34, src }: { height?: number; src?: string | null }) {
+  return (
+    <span className="inline-block rounded-md bg-white p-1.5 leading-none">
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img src={src || BRAND_ART.company} alt={BRAND.company} className="block w-auto object-contain" style={{ height }} />
+    </span>
+  );
 }
 
 /** The hospital's own logo (branding.hospital_logo), or nothing until one is uploaded. */

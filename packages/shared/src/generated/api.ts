@@ -5978,6 +5978,8 @@ export interface operations {
                         locale: string;
                         hospital_logo: string | null;
                         product_logo: string | null;
+                        suite_logo: string | null;
+                        company_logo: string | null;
                         password_policy: {
                             min_length: number;
                             require_upper: boolean;

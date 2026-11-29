@@ -357,6 +357,18 @@
                         "null"
                       ]
                     },
+                    "suite_logo": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "company_logo": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
                     "password_policy": {
                       "type": "object",
                       "properties": {
@@ -396,6 +408,8 @@
                     "locale",
                     "hospital_logo",
                     "product_logo",
+                    "suite_logo",
+                    "company_logo",
                     "password_policy"
                   ],
                   "additionalProperties": false

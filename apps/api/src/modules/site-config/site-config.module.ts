@@ -124,6 +124,8 @@ export const siteConfig = z.object({
     /** Image files (PNG or JPEG) next to site.json, or absolute paths. */
     hospital_logo_file: z.string().min(1).max(300).nullish(),
     product_logo_file: z.string().min(1).max(300).nullish(),
+    suite_logo_file: z.string().min(1).max(300).nullish(),
+    company_logo_file: z.string().min(1).max(300).nullish(),
   }).nullish(),
   devices: z.array(z.object({
     _note: note,
@@ -313,7 +315,7 @@ export class SiteConfigService {
       if (cfg.integrations.procurement_url && !process.env.PROCUREMENT_API_KEY) warnings.push('Procurement URL is set but PROCUREMENT_API_KEY is not set in the environment');
     }
     if (cfg.branding) {
-      for (const [path, key, label] of [[cfg.branding.hospital_logo_file, 'branding.hospital_logo', 'Hospital logo'], [cfg.branding.product_logo_file, 'branding.product_logo', 'PeopleTrack logo']] as const) {
+      for (const [path, key, label] of [[cfg.branding.hospital_logo_file, 'branding.hospital_logo', 'Hospital logo'], [cfg.branding.product_logo_file, 'branding.product_logo', 'PeopleTrack logo'], [cfg.branding.suite_logo_file, 'branding.suite_logo', 'SynergyOne suite logo'], [cfg.branding.company_logo_file, 'branding.company_logo', 'Synergy Informatics logo']] as const) {
         if (!path) continue;
         const full = isAbsolute(path) ? path : resolve(dirname(file), path);
         const mime = ({ '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg' } as Record<string, string>)[extname(full).toLowerCase()];
