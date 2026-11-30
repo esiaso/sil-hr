@@ -31,9 +31,11 @@ PeopleTrack HR records ──staff sync──▶ SynergyOne ID (Keycloak) ◀─
 - **Linking:** a PeopleTrack sign-in account not yet linked to SSO is linked to the Keycloak user's id, so the first SSO sign-in needs no email match. If the realm is rebuilt, the next full pass (nightly, or **Send everyone**) re-creates the users and moves each link to the new user.
 - **Changes only:** each pass compares a hash of what was last sent, so only changes go out.
 - **Failures:** a person who cannot be sent (for example, an email another account already uses) is reported and retried on the next pass. Everyone else still goes through.
-- **Where to see it:** **Settings → Identity provider sync** shows the last run, counts, failures, **Sync now** and **Send everyone**. The API is `GET /api/v1/admin/idp-sync` and `POST /api/v1/admin/idp-sync/run` (permission `user:manage`).
+- **Where to see it:** **Administration → Settings**, the **Identity provider sync** card near the top, shows the last run, counts, failures, **Sync now** and **Send everyone**. The API is `GET /api/v1/admin/idp-sync` and `POST /api/v1/admin/idp-sync/run` (permission `user:manage`).
 
 Passwords: the sync creates accounts without a password. Staff set one with **Forgot password** on the SynergyOne ID page (email needed), or IT sets a temporary one. Alternatively, sign-in is handed to the hospital's directory.
+
+**Forgot password needs the realm's email settings.** Keycloak sends that email itself, not PeopleTrack. Without an SMTP server under Realm settings → Email it shows "Failed to send email, please try again later." The development realm sends to Mailpit (http://localhost:8026). Because `--import-realm` skips a realm that already exists, an older development Keycloak needs the setting added by hand, or `docker compose --profile sso up -d --force-recreate keycloak` to re-import it. In production, enter the hospital's mail server there, and use **Test connection** to check it.
 
 ## Configuration
 
