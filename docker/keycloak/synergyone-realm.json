@@ -6,6 +6,15 @@
   "loginWithEmailAllowed": true,
   "duplicateEmailsAllowed": false,
   "resetPasswordAllowed": true,
+  "smtpServer": {
+    "host": "mailpit",
+    "port": "1025",
+    "from": "noreply@synergyone.local",
+    "fromDisplayName": "SynergyOne ID",
+    "auth": "false",
+    "ssl": "false",
+    "starttls": "false"
+  },
   "bruteForceProtected": true,
   "ssoSessionIdleTimeout": 1800,
   "ssoSessionMaxLifespan": 28800,
