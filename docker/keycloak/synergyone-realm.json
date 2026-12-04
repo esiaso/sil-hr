@@ -2,6 +2,8 @@
   "realm": "synergyone",
   "enabled": true,
   "displayName": "SynergyOne ID (development)",
+  "loginTheme": "synergyone",
+  "emailTheme": "synergyone",
   "sslRequired": "none",
   "loginWithEmailAllowed": true,
   "duplicateEmailsAllowed": false,
