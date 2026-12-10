@@ -93,6 +93,10 @@ export const user = z.object({
   status: z.enum(['active', 'disabled', 'locked']),
   mfa_enabled: z.boolean(),
   must_change_password: z.boolean(),
+  /** `password`: has a PeopleTrack password (and may also use SSO). `sso`: signs in only through the identity provider. */
+  sign_in: z.enum(['password', 'sso']),
+  /** Linked to an identity-provider account (by its subject). */
+  sso_linked: z.boolean(),
   last_login_at: isoDateTime.nullable(),
   roles: z.array(
     z.object({ assignment_id: uuid, role_id: uuid, code: z.string(), name: z.string() }).extend(scopeGrant.shape),
@@ -102,25 +106,49 @@ export const user = z.object({
 });
 export type User = z.infer<typeof user>;
 
-export const createUser = z.object({
-  username,
-  display_name: name,
-  email: email.nullish(),
-  phone: z.string().trim().max(40).nullish(),
-  /** Initial password; the user must change it at first login. */
-  password: z.string().min(1).max(200),
-  roles: z.array(roleAssignmentInput).default([]),
+export const createUser = z
+  .object({
+    username,
+    display_name: name,
+    email: email.nullish(),
+    phone: z.string().trim().max(40).nullish(),
+    /**
+     * `password` (default): a PeopleTrack password. `sso`: no password; they sign in with the
+     * identity provider (SynergyOne ID), matched by their email. Needs an email.
+     */
+    sign_in: z.enum(['password', 'sso']).default('password'),
+    /** Initial password, for `sign_in: password`; the user must change it at first login. */
+    password: z.string().min(1).max(200).optional(),
+    roles: z.array(roleAssignmentInput).default([]),
+  })
+  .superRefine((v, ctx) => {
+    if (v.sign_in === 'password' && !v.password) ctx.addIssue({ code: 'custom', path: ['password'], message: 'Give an initial password' });
+    if (v.sign_in === 'sso' && v.password) ctx.addIssue({ code: 'custom', path: ['password'], message: 'Single sign-on users have no PeopleTrack password' });
+    if (v.sign_in === 'sso' && !v.email) ctx.addIssue({ code: 'custom', path: ['email'], message: 'Single sign-on users need an email' });
+  });
+/** What happened at the identity provider for a single sign-on user (null: nothing was done there, e.g. the sync is not configured). */
+export const ssoSetup = z.object({
+  /** `created`: a new SynergyOne ID account; `existing`: linked to the account already there. */
+  account: z.enum(['created', 'existing']),
+  /** The "set your password" email from the identity provider, for a new account. */
+  email: z.enum(['sent', 'failed', 'not_needed']),
 });
+/** A created or updated user, with what happened at the identity provider. */
+export const userSaveResponse = user.extend({ sso_setup: ssoSetup.nullable() });
 export const updateUser = z.object({
   display_name: name.optional(),
   email: email.nullish(),
   phone: z.string().trim().max(40).nullish(),
   status: z.enum(['active', 'disabled']).optional(),
+  /** `sso` turns a password account into a single sign-on one: its password is removed. (Setting a password turns it back.) */
+  sign_in: z.literal('sso').optional(),
 });
 export const setUserRoles = z.object({ roles: z.array(roleAssignmentInput) });
 export const resetPassword = z.object({ password: z.string().min(1).max(200) });
 export type CreateUser = z.infer<typeof createUser>;
 export type UpdateUser = z.infer<typeof updateUser>;
+export type SsoSetup = z.infer<typeof ssoSetup>;
+export type UserSaveResponse = z.infer<typeof userSaveResponse>;
 export const userQuery = listQuery.extend({ status: z.enum(['active', 'disabled', 'locked']).optional(), role: z.string().optional() });
 
 // ---------------------------------------------------------------- roles

@@ -25,6 +25,7 @@
     {
       "clientId": "peopletrack",
       "name": "SynergyOne PeopleTrack",
+      "baseUrl": "http://localhost:3320/login",
       "enabled": true,
       "publicClient": false,
       "secret": "peopletrack-dev-client-secret",

@@ -14,6 +14,8 @@ import { writeAudit } from '../audit/audit.subscriber';
 /** Staff who may sign in to the suite; suspended and exited staff are disabled there. */
 const ENABLED_STATUSES = ['onboarding', 'probation', 'active', 'on_notice'];
 const LAST_RUN_KEY = 'idp_sync.last_run';
+/** How long the "set your password" link for a new single sign-on user works: 3 days. */
+const SETUP_LINK_LIFESPAN = 3 * 24 * 3600;
 /** Attributes PeopleTrack owns on the identity-provider user; any others are left alone. */
 const OWNED = ['employee_number', 'peopletrack_employee_id', 'department_code', 'department', 'branch_code', 'position'] as const;
 
@@ -93,6 +95,18 @@ export class KeycloakAdmin {
     return list.find((u) => u.username.toLowerCase() === username.toLowerCase()) ?? null;
   }
 
+  async findByEmail(email: string): Promise<KcUser | null> {
+    const res = await this.call('GET', `/users?${new URLSearchParams({ email, exact: 'true', briefRepresentation: 'false' })}`);
+    const list = (await res.json()) as KcUser[];
+    return list.find((u) => u.email?.toLowerCase() === email.toLowerCase()) ?? null;
+  }
+
+  /** Has the identity provider email the user a link to do the given actions (e.g. set a password). */
+  async executeActionsEmail(id: string, actions: string[], opts: { clientId?: string | null; lifespanSeconds?: number } = {}): Promise<void> {
+    const qs = new URLSearchParams({ ...(opts.clientId ? { client_id: opts.clientId } : {}), ...(opts.lifespanSeconds ? { lifespan: String(opts.lifespanSeconds) } : {}) });
+    await this.call('PUT', `/users/${encodeURIComponent(id)}/execute-actions-email${qs.size ? `?${qs}` : ''}`, actions);
+  }
+
   async create(user: { username: string; [k: string]: unknown }): Promise<string> {
     const res = await this.call('POST', '/users', user);
     const id = res.headers.get('location')?.split('/').pop();
@@ -170,6 +184,27 @@ export class IdpSyncService {
     if (!this.enabled) throw new ProblemException(404, 'idp_sync_disabled', 'Staff sync to the identity provider is not configured (KEYCLOAK_SYNC_CLIENT_ID and KEYCLOAK_SYNC_CLIENT_SECRET)');
     this.kc ??= new KeycloakAdmin({ url: c.url!, realm: c.realm!, clientId: c.clientId!, clientSecret: c.clientSecret! });
     return this.kc;
+  }
+
+  /**
+   * Makes sure a single sign-on user has an account at the identity provider and returns its id.
+   * An account with the same username, or else the same email, is adopted as it is. Otherwise one
+   * is created and the identity provider emails them a link to choose their password; a failed
+   * email does not undo the account (the realm's email settings may be missing), it is reported.
+   */
+  async provisionAccount(u: { username: string; email: string; displayName: string }): Promise<{ id: string; account: 'created' | 'existing'; email: 'sent' | 'failed' | 'not_needed' }> {
+    const kc = this.client();
+    const found = (await kc.findByUsername(u.username)) ?? (await kc.findByEmail(u.email));
+    if (found) return { id: found.id, account: 'existing', email: 'not_needed' };
+    const [firstName, ...rest] = u.displayName.trim().split(/\s+/);
+    const id = await kc.create({ username: u.username.toLowerCase(), email: u.email.toLowerCase(), emailVerified: true, firstName, lastName: rest.join(' ') || firstName, enabled: true });
+    try {
+      await kc.executeActionsEmail(id, ['UPDATE_PASSWORD'], { clientId: loadEnv().oidc.clientId, lifespanSeconds: SETUP_LINK_LIFESPAN });
+      return { id, account: 'created', email: 'sent' };
+    } catch (e) {
+      rootLogger.warn({ err: (e as Error).message }, 'Identity provider could not email a new single sign-on user');
+      return { id, account: 'created', email: 'failed' };
+    }
   }
 
   /** For the scheduled job: does nothing (and counts nothing) when the sync is not configured. */

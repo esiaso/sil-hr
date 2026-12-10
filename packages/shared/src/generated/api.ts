@@ -10116,6 +10116,9 @@ export interface operations {
                             status: "active" | "disabled" | "locked";
                             mfa_enabled: boolean;
                             must_change_password: boolean;
+                            /** @enum {string} */
+                            sign_in: "password" | "sso";
+                            sso_linked: boolean;
                             last_login_at: string | null;
                             roles: {
                                 /** Format: uuid */
@@ -10184,7 +10187,12 @@ export interface operations {
                     display_name: string;
                     email?: string | null;
                     phone?: string | null;
-                    password: string;
+                    /**
+                     * @default password
+                     * @enum {string}
+                     */
+                    sign_in?: "password" | "sso";
+                    password?: string;
                     /** @default [] */
                     roles?: {
                         /** Format: uuid */
@@ -10216,6 +10224,9 @@ export interface operations {
                         status: "active" | "disabled" | "locked";
                         mfa_enabled: boolean;
                         must_change_password: boolean;
+                        /** @enum {string} */
+                        sign_in: "password" | "sso";
+                        sso_linked: boolean;
                         last_login_at: string | null;
                         roles: {
                             /** Format: uuid */
@@ -10235,6 +10246,12 @@ export interface operations {
                         /** Format: date-time */
                         updated_at: string;
                         version: number;
+                        sso_setup: {
+                            /** @enum {string} */
+                            account: "created" | "existing";
+                            /** @enum {string} */
+                            email: "sent" | "failed" | "not_needed";
+                        } | null;
                     };
                 };
             };
@@ -10297,6 +10314,9 @@ export interface operations {
                         status: "active" | "disabled" | "locked";
                         mfa_enabled: boolean;
                         must_change_password: boolean;
+                        /** @enum {string} */
+                        sign_in: "password" | "sso";
+                        sso_linked: boolean;
                         last_login_at: string | null;
                         roles: {
                             /** Format: uuid */
@@ -10369,6 +10389,8 @@ export interface operations {
                     phone?: string | null;
                     /** @enum {string} */
                     status?: "active" | "disabled";
+                    /** @constant */
+                    sign_in?: "sso";
                 };
             };
         };
@@ -10391,6 +10413,9 @@ export interface operations {
                         status: "active" | "disabled" | "locked";
                         mfa_enabled: boolean;
                         must_change_password: boolean;
+                        /** @enum {string} */
+                        sign_in: "password" | "sso";
+                        sso_linked: boolean;
                         last_login_at: string | null;
                         roles: {
                             /** Format: uuid */
@@ -10410,6 +10435,12 @@ export interface operations {
                         /** Format: date-time */
                         updated_at: string;
                         version: number;
+                        sso_setup: {
+                            /** @enum {string} */
+                            account: "created" | "existing";
+                            /** @enum {string} */
+                            email: "sent" | "failed" | "not_needed";
+                        } | null;
                     };
                 };
             };
@@ -10485,6 +10516,9 @@ export interface operations {
                         status: "active" | "disabled" | "locked";
                         mfa_enabled: boolean;
                         must_change_password: boolean;
+                        /** @enum {string} */
+                        sign_in: "password" | "sso";
+                        sso_linked: boolean;
                         last_login_at: string | null;
                         roles: {
                             /** Format: uuid */

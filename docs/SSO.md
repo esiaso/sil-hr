@@ -33,6 +33,15 @@ PeopleTrack HR records ──staff sync──▶ SynergyOne ID (Keycloak) ◀─
 - **Failures:** a person who cannot be sent (for example, an email another account already uses) is reported and retried on the next pass. Everyone else still goes through.
 - **Where to see it:** **Administration → Settings**, the **Identity provider sync** card near the top, shows the last run, counts, failures, **Sync now** and **Send everyone**. The API is `GET /api/v1/admin/idp-sync` and `POST /api/v1/admin/idp-sync/run` (permission `user:manage`).
 
+### Adding a single sign-on user
+
+In **Administration → Users → New user**, choose **Sign-in: Single sign-on (SynergyOne ID)** (the default while SSO is on). The user gets no PeopleTrack password and needs an email. Through the API: `POST /api/v1/users` with `"sign_in": "sso"` and no `password`.
+
+- **With the staff sync configured** (`KEYCLOAK_SYNC_CLIENT_*`), PeopleTrack adds them to SynergyOne ID straight away: an account with the same username, or else the same email, is adopted as it is; otherwise a new one is created and Keycloak emails them a link to choose their password (valid 3 days, the branded "account setup" email). The PeopleTrack user is linked to that account at once. The response's `sso_setup` says which happened (`account`: `created` or `existing`; `email`: `sent`, `failed` or `not_needed`), and the screen tells the admin. A failed email (no SMTP in the realm) keeps the account: fix the realm's email settings, then the person uses **Forgot password**.
+- **Without the sync**, nothing is created at SynergyOne ID: the person needs an account there already, and the first sign-in links it by verified email.
+- **An existing password user** can be moved with **Switch to single sign-on** in their user dialog (`PATCH /api/v1/users/{id}` with `"sign_in": "sso"`): the PeopleTrack password is removed and they are provisioned the same way. **Give a PeopleTrack password** turns password sign-in back on.
+- The Users list has a **Sign-in** column (`sign_in` and `sso_linked` on the user in the API).
+
 Passwords: the sync creates accounts without a password. Staff set one with **Forgot password** on the SynergyOne ID page (email needed), or IT sets a temporary one. Alternatively, sign-in is handed to the hospital's directory.
 
 **Look and feel.** SynergyOne ID uses the `synergyone` theme in `docker/keycloak/themes/synergyone`: the suite sign-in layout (form on the left, SynergyOne panel on the right, "Developed by" Synergy Informatics), Suite Blue actions, Montserrat and Inter bundled with the theme, light and dark, and branded emails for password reset, account setup and email confirmation. The development realm selects it (`loginTheme` and `emailTheme`), and docker-compose mounts it into Keycloak. For a Keycloak that was set up before the theme existed: restart it with the new mount, then choose **synergyone** for Login theme and Email theme under Realm settings → Themes. On a production Keycloak, copy the folder to `/opt/keycloak/themes/synergyone` (or package it as a theme JAR) and choose it the same way. It extends Keycloak's own `keycloak.v2` theme, so check it after a Keycloak upgrade.

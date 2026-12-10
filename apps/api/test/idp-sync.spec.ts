@@ -11,6 +11,8 @@ import { api, bearer, closeApp, db, idOf, login, PASSWORD, testApp, uniq } from 
 interface KcUser { id: string; username: string; email?: string; firstName?: string; lastName?: string; enabled?: boolean; emailVerified?: boolean; attributes?: Record<string, string[]> }
 const users = new Map<string, KcUser>();
 const loggedOut: string[] = [];
+const actionEmails: { id: string; actions: string[]; clientId: string | null; lifespan: string | null }[] = [];
+let failEmail = false;
 let puts = 0;
 let server: Server;
 let base = '';
@@ -27,7 +29,7 @@ beforeAll(async () => {
       return ok ? json(200, { access_token: 'kc-admin-token', expires_in: 300 }) : json(401, { error: 'unauthorized_client' });
     }
     if (req.headers.authorization !== 'Bearer kc-admin-token') return json(401);
-    const m = /^\/admin\/realms\/synergyone\/users(?:\/([^/]+))?(\/logout)?$/.exec(url.pathname);
+    const m = /^\/admin\/realms\/synergyone\/users(?:\/([^/]+))?(\/logout|\/execute-actions-email)?$/.exec(url.pathname);
     if (!m) return json(404);
     const [, id, logout] = m;
     if (!id && req.method === 'GET') {
@@ -39,6 +41,8 @@ beforeAll(async () => {
       }
       const username = url.searchParams.get('username');
       if (username) list = list.filter((u) => u.username === username.toLowerCase());
+      const email = url.searchParams.get('email');
+      if (email) list = list.filter((u) => u.email === email.toLowerCase());
       return json(200, list);
     }
     if (!id && req.method === 'POST') {
@@ -51,7 +55,12 @@ beforeAll(async () => {
     }
     const u = users.get(id);
     if (!u) return json(404, { error: 'User not found' });
-    if (logout && req.method === 'POST') { loggedOut.push(id); return json(204); }
+    if (logout === '/logout' && req.method === 'POST') { loggedOut.push(id); return json(204); }
+    if (logout === '/execute-actions-email' && req.method === 'PUT') {
+      if (failEmail) return json(500, { errorMessage: 'Failed to send execute actions email' });
+      actionEmails.push({ id, actions: JSON.parse(body) as string[], clientId: url.searchParams.get('client_id'), lifespan: url.searchParams.get('lifespan') });
+      return json(204);
+    }
     if (req.method === 'GET') return json(200, u);
     if (req.method === 'PUT') {
       const next = JSON.parse(body) as KcUser;
@@ -65,6 +74,8 @@ beforeAll(async () => {
   await new Promise<void>((r) => server.listen(0, '127.0.0.1', () => r()));
   base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
   Object.assign(loadEnv().idpSync, { url: base, realm: 'synergyone', clientId: 'peopletrack-sync', clientSecret: 'sync-secret' });
+  // Single sign-on is on (only its settings are read here; nobody signs in through it).
+  Object.assign(loadEnv().oidc, { issuer: `${base}/realms/synergyone`, clientId: 'peopletrack' });
 });
 
 afterAll(async () => {
@@ -186,5 +197,87 @@ describe('staff sync to the identity provider', () => {
     users.delete('kc-taken');
     expect((await run()).created).toBe(1);
     expect((await api(app).get(`${B}/admin/idp-sync`).set(bearer(await login(app, 'admin')))).body.failing.map((f: { staff_number: string }) => f.staff_number)).not.toContain(bad.staff_number);
+  });
+});
+
+describe('adding single sign-on users', () => {
+  const employeeRole = async () => (await db(await testApp()).query(`SELECT id FROM role WHERE code = 'employee'`))[0].id as string;
+  const addUser = async (body: Record<string, unknown>) => {
+    const app = await testApp();
+    return api(app).post(`${B}/users`).set(bearer(await login(app, 'admin'))).send({ display_name: 'Grace Wanjiru Otieno', roles: [{ role_id: await employeeRole(), scope: 'own' }], ...body });
+  };
+
+  it('creates the SynergyOne ID account, emails a set-password link and links it; no PeopleTrack password', async () => {
+    const app = await testApp();
+    const name = `sso.new${uniq()}`.toLowerCase();
+    const res = await addUser({ username: name, email: `${name}@hospital.example`, sign_in: 'sso' });
+    expect(res.status).toBe(201);
+    expect(res.body).toMatchObject({ sign_in: 'sso', sso_linked: true, must_change_password: false, sso_setup: { account: 'created', email: 'sent' } });
+    const kc = [...users.values()].find((u) => u.username === name)!;
+    expect(kc).toMatchObject({ email: `${name}@hospital.example`, firstName: 'Grace', lastName: 'Wanjiru Otieno', enabled: true, emailVerified: true });
+    expect(actionEmails.at(-1)).toEqual({ id: kc.id, actions: ['UPDATE_PASSWORD'], clientId: 'peopletrack', lifespan: String(3 * 24 * 3600) });
+    const [row] = await db(app).query(`SELECT password_hash, external_subject FROM user_account WHERE id = $1`, [res.body.id]);
+    expect(row).toEqual({ password_hash: null, external_subject: kc.id });
+    // There is no password to guess.
+    expect((await api(app).post(`${B}/auth/login`).send({ username: name, password: PASSWORD })).body.code).toBe('invalid_credentials');
+    const listed = await api(app).get(`${B}/users`).query({ search: name }).set(bearer(await login(app, 'admin')));
+    expect(listed.body.data[0]).toMatchObject({ sign_in: 'sso', sso_linked: true });
+  });
+
+  it('adopts an account already at SynergyOne ID (by username or email) without emailing', async () => {
+    const name = `sso.known${uniq()}`.toLowerCase();
+    users.set(`kc-${name}`, { id: `kc-${name}`, username: `other.${name}`, email: `${name}@hospital.example`, enabled: true });
+    const before = actionEmails.length;
+    const res = await addUser({ username: name, email: `${name}@hospital.example`, sign_in: 'sso' });
+    expect(res.status).toBe(201);
+    expect(res.body.sso_setup).toEqual({ account: 'existing', email: 'not_needed' });
+    expect(actionEmails.length).toBe(before);
+    const [row] = await db(await testApp()).query(`SELECT external_subject FROM user_account WHERE id = $1`, [res.body.id]);
+    expect(row.external_subject).toBe(`kc-${name}`);
+  });
+
+  it('keeps the account when SynergyOne ID cannot send the email, and says so', async () => {
+    failEmail = true;
+    try {
+      const name = `sso.nomail${uniq()}`.toLowerCase();
+      const res = await addUser({ username: name, email: `${name}@hospital.example`, sign_in: 'sso' });
+      expect(res.status).toBe(201);
+      expect(res.body.sso_setup).toEqual({ account: 'created', email: 'failed' });
+    } finally {
+      failEmail = false;
+    }
+  });
+
+  it('needs an email, no password, and single sign-on turned on', async () => {
+    const name = `sso.bad${uniq()}`.toLowerCase();
+    expect((await addUser({ username: name, sign_in: 'sso' })).status).toBe(422);
+    expect((await addUser({ username: name, email: `${name}@hospital.example`, sign_in: 'sso', password: PASSWORD })).status).toBe(422);
+    expect((await addUser({ username: name, email: `${name}@hospital.example` })).status).toBe(422); // a password user needs a password
+    const issuer = loadEnv().oidc.issuer;
+    loadEnv().oidc.issuer = null;
+    try {
+      const res = await addUser({ username: name, email: `${name}@hospital.example`, sign_in: 'sso' });
+      expect(res.status).toBe(422);
+      expect(res.body.code).toBe('sso_not_configured');
+    } finally {
+      loadEnv().oidc.issuer = issuer;
+    }
+    expect([...users.values()].some((u) => u.username === name)).toBe(false);
+  });
+
+  it('a password user can be switched to single sign-on: the password goes', async () => {
+    const app = await testApp();
+    const admin = await login(app, 'admin');
+    const name = `sso.switch${uniq()}`.toLowerCase();
+    const created = await addUser({ username: name, email: `${name}@hospital.example`, password: PASSWORD });
+    expect(created.body).toMatchObject({ sign_in: 'password', sso_linked: false, sso_setup: null });
+    const current = await api(app).get(`${B}/users/${created.body.id}`).set(bearer(admin));
+    const res = await api(app).patch(`${B}/users/${created.body.id}`).set(bearer(admin)).set('If-Match', current.headers.etag).send({ sign_in: 'sso' });
+    expect(res.status).toBe(200);
+    expect(res.body).toMatchObject({ sign_in: 'sso', sso_linked: true, must_change_password: false, sso_setup: { account: 'created', email: 'sent' } });
+    expect((await api(app).post(`${B}/auth/login`).send({ username: name, password: PASSWORD })).body.code).toBe('invalid_credentials');
+    // Setting a password gives them password sign-in back.
+    expect((await api(app).post(`${B}/users/${created.body.id}/password`).set(bearer(admin)).send({ password: 'Another#Password42' })).status).toBe(204);
+    expect((await api(app).get(`${B}/users/${created.body.id}`).set(bearer(admin))).body.sign_in).toBe('password');
   });
 });

@@ -6,7 +6,7 @@ import {
   CLIENT_SCOPES, PERMISSIONS, PERMISSION_GROUPS, apiClient, changePasswordRequest, clientCredentialsRequest, createApiClient, createIpAllowRule, createRole,
   createUser, ipAllowRule, issuedSecret, loginHistoryEntry, loginHistoryQuery, loginRequest, loginResponse, logoutRequest, me, mfaConfirmRequest,
   mfaConfirmResponse, mfaDisableRequest, mfaEnrolResponse, mfaVerifyRequest, pageOf, refreshRequest, resetPassword, role, rotateSecretRequest,
-  setUserRoles, tokenResponse, updateApiClient, updateRole, updateUser, user, userQuery,
+  setUserRoles, tokenResponse, updateApiClient, updateRole, updateUser, user, userQuery, userSaveResponse,
 } from '@sil/hr-shared';
 import { AccessProfile } from '../../common/access';
 import { Access, AllowPendingPassword, Public, RequirePermissions, UsersOnly } from '../../common/decorators';
@@ -159,7 +159,7 @@ export class UsersController {
 
   @Post('users')
   @RequirePermissions('user:manage')
-  @ZResponse(user, 201)
+  @ZResponse(userSaveResponse, 201)
   create(@ZBody(createUser) dto: Q<typeof createUser>) {
     return this.users.create(dto);
   }
@@ -167,7 +167,7 @@ export class UsersController {
   @Patch('users/:id')
   @RequirePermissions('user:manage')
   @ApiIfMatch()
-  @ZResponse(user)
+  @ZResponse(userSaveResponse)
   update(@Uuid() id: string, @ZBody(updateUser) dto: Q<typeof updateUser>, @IfMatch() v: number) {
     return this.users.update(id, dto, v);
   }
