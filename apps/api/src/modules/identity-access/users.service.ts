@@ -15,16 +15,20 @@ import {
   type Page,
   type Role as RoleDto,
   type RoleAssignmentInput,
+  type SsoSetup,
   type User as UserDto,
+  type UserSaveResponse,
 } from '@sil/hr-shared';
+import { loadEnv } from '../../config/env';
 import { iso } from '../../common/base.entity';
 import { assertVersion } from '../../common/etag';
 import { likeTerm, mapPage, paginate } from '../../common/pagination';
-import { conflict, notFound, unprocessable } from '../../common/problem';
+import { ProblemException, conflict, notFound, unprocessable } from '../../common/problem';
 import { writeAudit } from '../audit/audit.subscriber';
 import { OrganisationService } from '../organisation/organisation.service';
 import { AuthService } from './auth.service';
 import { IpAllowRule, LoginHistory, Role, RoleAssignment, RolePermission, User } from './identity.entities';
+import { IdpError, IdpSyncService } from './idp-sync';
 import { PasswordService } from './password.service';
 
 const stamps = (e: { createdAt: Date; updatedAt: Date; version: number }) => ({ created_at: e.createdAt.toISOString(), updated_at: e.updatedAt.toISOString(), version: e.version });
@@ -40,6 +44,9 @@ export function toUserDto(u: User): UserDto {
     status: u.lockedUntil && u.lockedUntil > new Date() ? 'locked' : u.status,
     mfa_enabled: u.mfaEnabled,
     must_change_password: u.mustChangePassword,
+    // passwordHash is selected only to answer this; it never leaves the service.
+    sign_in: u.passwordHash ? 'password' : 'sso',
+    sso_linked: !!u.externalSubject,
     last_login_at: iso(u.lastLoginAt),
     roles: (u.assignments ?? []).map((a) => ({ assignment_id: a.id, role_id: a.roleId, code: a.role?.code ?? '', name: a.role?.name ?? '', scope: a.scope, branch_id: a.branchId, department_id: a.departmentId })),
     deleted_at: iso(u.deletedAt),
@@ -58,14 +65,51 @@ export class UsersService {
     private readonly passwords: PasswordService,
     private readonly auth: AuthService,
     private readonly org: OrganisationService,
+    private readonly idpSync: IdpSyncService,
   ) {}
 
   private load(id: string, m: EntityManager = this.dataSource.manager): Promise<User | null> {
-    return m.getRepository(User).findOne({ where: { id }, relations: { assignments: { role: true } } });
+    return m
+      .getRepository(User)
+      .createQueryBuilder('u')
+      .addSelect('u.passwordHash')
+      .leftJoinAndSelect('u.assignments', 'a')
+      .leftJoinAndSelect('a.role', 'r')
+      .where('u.id = :id', { id })
+      .getOne();
+  }
+
+  /** A single sign-on account needs SSO turned on, and an email to match it at the identity provider. */
+  private assertSsoPossible(email: string | null | undefined): asserts email is string {
+    const o = loadEnv().oidc;
+    if (!o.issuer || !o.clientId) throw unprocessable('sso_not_configured', 'Single sign-on is not set up, so this user could not sign in. Give them a password instead.', [{ path: 'sign_in', message: 'Single sign-on is not set up' }]);
+    if (!email) throw unprocessable('email_required', 'Single sign-on users need an email', [{ path: 'email', message: 'Required for single sign-on' }]);
+  }
+
+  /**
+   * When the staff sync to the identity provider is configured, gives the user an account there
+   * (or adopts theirs) and links it, so the first sign-on needs no email match. Without the
+   * sync, the first sign-on links them by their verified email.
+   */
+  private async provisionSso(m: EntityManager, u: User): Promise<SsoSetup | null> {
+    if (!this.idpSync.enabled || u.externalSubject) return null;
+    let r: Awaited<ReturnType<IdpSyncService['provisionAccount']>>;
+    try {
+      r = await this.idpSync.provisionAccount({ username: u.username, email: u.email!, displayName: u.displayName });
+    } catch (e) {
+      if (e instanceof IdpError) throw new ProblemException(502, 'idp_unavailable', `SynergyOne ID could not add the account: ${e.message}`);
+      throw e;
+    }
+    const taken = await m.getRepository(User).findOne({ where: { externalSubject: r.id }, select: { id: true, username: true } });
+    if (taken && taken.id !== u.id) throw conflict('sso_account_taken', `That SynergyOne ID account already belongs to the PeopleTrack user ${taken.username}`);
+    u.externalSubject = r.id;
+    await m.getRepository(User).save(u);
+    await writeAudit(m, { action: 'sso_linked', entityType: 'User', entityId: u.id, after: { via: 'user_admin', account: r.account } });
+    return { account: r.account, email: r.email };
   }
 
   async list(q: z.infer<typeof userQuery>): Promise<Page<UserDto>> {
-    const qb = this.dataSource.getRepository(User).createQueryBuilder('u');
+    const qb = this.dataSource.getRepository(User).createQueryBuilder('u').addSelect('u.passwordHash');
     if (q.status === 'locked') qb.andWhere('u.locked_until > now()');
     else if (q.status) qb.andWhere('u.status = :status', { status: q.status });
     if (q.role) qb.andWhere('EXISTS (SELECT 1 FROM role_assignment ra JOIN role r ON r.id = ra.role_id WHERE ra.user_id = u.id AND r.code = :role)', { role: q.role });
@@ -83,18 +127,25 @@ export class UsersService {
     return toUserDto(u);
   }
 
-  async create(dto: z.infer<typeof createUser>): Promise<UserDto> {
-    await this.passwords.assertPolicy(dto.password, { username: dto.username });
-    const hash = await this.passwords.hash(dto.password);
+  async create(dto: z.infer<typeof createUser>): Promise<UserSaveResponse> {
+    const sso = dto.sign_in === 'sso';
+    let hash: string | null = null;
+    if (sso) this.assertSsoPossible(dto.email);
+    else {
+      await this.passwords.assertPolicy(dto.password!, { username: dto.username });
+      hash = await this.passwords.hash(dto.password!);
+    }
     return this.dataSource.transaction(async (m) => {
       const repo = m.getRepository(User);
-      const u = await repo.save(repo.create({ username: dto.username, displayName: dto.display_name, email: dto.email ?? null, phone: dto.phone ?? null, passwordHash: hash, mustChangePassword: true }));
+      const u = await repo.save(repo.create({ username: dto.username, displayName: dto.display_name, email: dto.email ?? null, phone: dto.phone ?? null, passwordHash: hash, mustChangePassword: !sso }));
       await this.replaceRoles(m, u.id, dto.roles);
-      return toUserDto((await this.load(u.id, m))!);
+      // Last, so a refused role or a taken username never leaves an account at the identity provider.
+      const ssoSetup = sso ? await this.provisionSso(m, u) : null;
+      return { ...toUserDto((await this.load(u.id, m))!), sso_setup: ssoSetup };
     });
   }
 
-  async update(id: string, dto: z.infer<typeof updateUser>, version: number): Promise<UserDto> {
+  async update(id: string, dto: z.infer<typeof updateUser>, version: number): Promise<UserSaveResponse> {
     return this.dataSource.transaction(async (m) => {
       const repo = m.getRepository(User);
       const u = await repo.findOne({ where: { id }, lock: { mode: 'pessimistic_write' } });
@@ -104,9 +155,18 @@ export class UsersService {
       if (dto.email !== undefined) u.email = dto.email ?? null;
       if (dto.phone !== undefined) u.phone = dto.phone ?? null;
       if (dto.status !== undefined) u.status = dto.status;
+      if (dto.sign_in === 'sso') {
+        this.assertSsoPossible(u.email);
+        Object.assign(u, { passwordHash: null, mustChangePassword: false, failedLoginCount: 0, lockedUntil: null });
+      }
       await repo.save(u);
       if (dto.status === 'disabled') await this.auth.revokeAll(id, m);
-      return toUserDto((await this.load(id, m))!);
+      let ssoSetup: SsoSetup | null = null;
+      if (dto.sign_in === 'sso') {
+        await writeAudit(m, { action: 'password_removed', entityType: 'User', entityId: id, after: { sign_in: 'sso' } });
+        ssoSetup = await this.provisionSso(m, u);
+      }
+      return { ...toUserDto((await this.load(id, m))!), sso_setup: ssoSetup };
     });
   }
 

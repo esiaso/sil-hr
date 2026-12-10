@@ -166,3 +166,18 @@ describe('password sign-in limited to break-glass administrators', () => {
     expect((await signIn(`kc-sub-${email}`, email)).status).toBe(200);
   });
 });
+
+describe('single sign-on users without the staff sync', () => {
+  it('are added with no password and link to their identity at first sign-in, by email', async () => {
+    const app = await testApp();
+    const admin = await login(app, 'admin');
+    const email = `sso.nosync.${Math.random().toString(36).slice(2, 8)}@example.org`;
+    const u = await api(app).post('/api/v1/users').set(bearer(admin)).send({ username: email.split('@')[0], display_name: 'No Sync', email, sign_in: 'sso', roles: [] });
+    expect(u.status).toBe(201);
+    expect(u.body).toMatchObject({ sign_in: 'sso', sso_linked: false, must_change_password: false, sso_setup: null });
+    const signedIn = await signIn(`kc-sub-${email}`, email);
+    expect(signedIn.status).toBe(200);
+    expect(signedIn.body.must_change_password).toBe(false);
+    expect((await api(app).get(`/api/v1/users/${u.body.id}`).set(bearer(admin))).body.sso_linked).toBe(true);
+  });
+});

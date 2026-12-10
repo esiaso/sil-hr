@@ -12434,6 +12434,16 @@
                           "must_change_password": {
                             "type": "boolean"
                           },
+                          "sign_in": {
+                            "type": "string",
+                            "enum": [
+                              "password",
+                              "sso"
+                            ]
+                          },
+                          "sso_linked": {
+                            "type": "boolean"
+                          },
                           "last_login_at": {
                             "anyOf": [
                               {
@@ -12552,6 +12562,8 @@
                           "status",
                           "mfa_enabled",
                           "must_change_password",
+                          "sign_in",
+                          "sso_linked",
                           "last_login_at",
                           "roles",
                           "deleted_at",
@@ -12696,6 +12708,14 @@
                       }
                     ]
                   },
+                  "sign_in": {
+                    "default": "password",
+                    "type": "string",
+                    "enum": [
+                      "password",
+                      "sso"
+                    ]
+                  },
                   "password": {
                     "type": "string",
                     "minLength": 1,
@@ -12756,8 +12776,7 @@
                 },
                 "required": [
                   "username",
-                  "display_name",
-                  "password"
+                  "display_name"
                 ]
               }
             }
@@ -12818,6 +12837,16 @@
                       "type": "boolean"
                     },
                     "must_change_password": {
+                      "type": "boolean"
+                    },
+                    "sign_in": {
+                      "type": "string",
+                      "enum": [
+                        "password",
+                        "sso"
+                      ]
+                    },
+                    "sso_linked": {
                       "type": "boolean"
                     },
                     "last_login_at": {
@@ -12926,6 +12955,38 @@
                       "type": "integer",
                       "minimum": -9007199254740991,
                       "maximum": 9007199254740991
+                    },
+                    "sso_setup": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "account": {
+                              "type": "string",
+                              "enum": [
+                                "created",
+                                "existing"
+                              ]
+                            },
+                            "email": {
+                              "type": "string",
+                              "enum": [
+                                "sent",
+                                "failed",
+                                "not_needed"
+                              ]
+                            }
+                          },
+                          "required": [
+                            "account",
+                            "email"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
                     }
                   },
                   "required": [
@@ -12938,12 +12999,15 @@
                     "status",
                     "mfa_enabled",
                     "must_change_password",
+                    "sign_in",
+                    "sso_linked",
                     "last_login_at",
                     "roles",
                     "deleted_at",
                     "created_at",
                     "updated_at",
-                    "version"
+                    "version",
+                    "sso_setup"
                   ],
                   "additionalProperties": false
                 }
@@ -13094,6 +13158,16 @@
                     "must_change_password": {
                       "type": "boolean"
                     },
+                    "sign_in": {
+                      "type": "string",
+                      "enum": [
+                        "password",
+                        "sso"
+                      ]
+                    },
+                    "sso_linked": {
+                      "type": "boolean"
+                    },
                     "last_login_at": {
                       "anyOf": [
                         {
@@ -13212,6 +13286,8 @@
                     "status",
                     "mfa_enabled",
                     "must_change_password",
+                    "sign_in",
+                    "sso_linked",
                     "last_login_at",
                     "roles",
                     "deleted_at",
@@ -13360,6 +13436,10 @@
                       "active",
                       "disabled"
                     ]
+                  },
+                  "sign_in": {
+                    "type": "string",
+                    "const": "sso"
                   }
                 }
               }
@@ -13421,6 +13501,16 @@
                       "type": "boolean"
                     },
                     "must_change_password": {
+                      "type": "boolean"
+                    },
+                    "sign_in": {
+                      "type": "string",
+                      "enum": [
+                        "password",
+                        "sso"
+                      ]
+                    },
+                    "sso_linked": {
                       "type": "boolean"
                     },
                     "last_login_at": {
@@ -13529,6 +13619,38 @@
                       "type": "integer",
                       "minimum": -9007199254740991,
                       "maximum": 9007199254740991
+                    },
+                    "sso_setup": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "account": {
+                              "type": "string",
+                              "enum": [
+                                "created",
+                                "existing"
+                              ]
+                            },
+                            "email": {
+                              "type": "string",
+                              "enum": [
+                                "sent",
+                                "failed",
+                                "not_needed"
+                              ]
+                            }
+                          },
+                          "required": [
+                            "account",
+                            "email"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
                     }
                   },
                   "required": [
@@ -13541,12 +13663,15 @@
                     "status",
                     "mfa_enabled",
                     "must_change_password",
+                    "sign_in",
+                    "sso_linked",
                     "last_login_at",
                     "roles",
                     "deleted_at",
                     "created_at",
                     "updated_at",
-                    "version"
+                    "version",
+                    "sso_setup"
                   ],
                   "additionalProperties": false
                 }
@@ -13763,6 +13888,16 @@
                     "must_change_password": {
                       "type": "boolean"
                     },
+                    "sign_in": {
+                      "type": "string",
+                      "enum": [
+                        "password",
+                        "sso"
+                      ]
+                    },
+                    "sso_linked": {
+                      "type": "boolean"
+                    },
                     "last_login_at": {
                       "anyOf": [
                         {
@@ -13881,6 +14016,8 @@
                     "status",
                     "mfa_enabled",
                     "must_change_password",
+                    "sign_in",
+                    "sso_linked",
                     "last_login_at",
                     "roles",
                     "deleted_at",

@@ -83,6 +83,7 @@ const BADGE: Record<string, string> = {
   "submitted": "bg-sky-100 text-sky-800 dark:bg-sky-900/40 dark:text-sky-300",
   "posted": "bg-emerald-100 text-emerald-800 dark:bg-emerald-900/40 dark:text-emerald-300",
   "restricted": "bg-violet-100 text-violet-800 dark:bg-violet-900/40 dark:text-violet-300",
+  "sso": "bg-sky-100 text-sky-800 dark:bg-sky-900/40 dark:text-sky-300",
   "renewed": "bg-sky-100 text-sky-800 dark:bg-sky-900/40 dark:text-sky-300",
   "overdue": "bg-red-100 text-red-800 dark:bg-red-900/40 dark:text-red-300",
   "met": "bg-emerald-100 text-emerald-800 dark:bg-emerald-900/40 dark:text-emerald-300",
